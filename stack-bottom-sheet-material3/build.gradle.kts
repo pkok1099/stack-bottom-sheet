@@ -7,7 +7,7 @@ plugins {
 // Optional Material3 wrapper around :stack-bottom-sheet. The core stays
 // raw Compose Foundation; this module only maps MaterialTheme defaults
 // (colorScheme, shapes) into SheetConfig.
-group = "com.github.pkok1099"
+group = "com.github.pkok1099.stack-bottom-sheet"
 version = "0.1.0"
 
 android {
@@ -43,8 +43,6 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"])
-                groupId = "com.github.pkok1099.stack-bottom-sheet"
-                artifactId = "stack-bottom-sheet-material3"
                 version = project.version.toString()
             }
         }

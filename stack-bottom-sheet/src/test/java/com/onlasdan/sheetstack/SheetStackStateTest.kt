@@ -123,4 +123,38 @@ class SheetStackStateTest {
         assertTrue(config.closeOnHandleDrag)
         assertTrue(config.closeOnBackPress)
     }
+
+    @Test
+    fun scrimOwnerStaysModalWhileDismissing() {
+        val state = SheetStackState()
+        val modal = state.push {}
+        assertSame(modal, sheetScrimOwner(state.entries))
+        assertTrue(state.dismiss(modal))
+        // The close spring is still on screen; modality and the scrim
+        // remain owned by the dismissing modal until it leaves.
+        assertSame(modal, sheetScrimOwner(state.entries))
+    }
+
+    @Test
+    fun scrimOwnerForNonModalTopAndDismissingNonModal() {
+        val state = SheetStackState()
+        val modal = state.push {}
+        val nonModal = state.push(options = SheetOptions(modal = false)) {}
+        // A non-modal top leaves the background interactive; no scrim.
+        assertNull(sheetScrimOwner(state.entries))
+        // Once the non-modal top is leaving, the modal beneath becomes
+        // the logical top and owns the scrim again.
+        assertTrue(state.dismiss(nonModal))
+        assertSame(modal, sheetScrimOwner(state.entries))
+    }
+
+    @Test
+    fun unrenderedDismissedEntryIsRemovedButOpenEntryStays() {
+        val state = SheetStackState()
+        val open = state.push {}
+        val dismissed = state.push {}
+        assertTrue(state.dismiss(dismissed))
+        state.removeUnrenderedDismissingEntries()
+        assertEquals(listOf(open), state.entries)
+    }
 }

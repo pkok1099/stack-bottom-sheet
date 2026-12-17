@@ -7,7 +7,7 @@ plugins {
 
 // Coordinates for composite-build dependency substitution and for
 // JitPack, which builds the release publication from a git tag.
-group = "com.onlasdan"
+group = "com.github.pkok1099.stack-bottom-sheet"
 version = "0.1.0"
 
 android {
@@ -51,8 +51,6 @@ afterEvaluate {
         publications {
             create<MavenPublication>("release") {
                 from(components["release"])
-                groupId = "com.github.pkok1099.stack-bottom-sheet"
-                artifactId = "stack-bottom-sheet"
                 version = project.version.toString()
             }
         }

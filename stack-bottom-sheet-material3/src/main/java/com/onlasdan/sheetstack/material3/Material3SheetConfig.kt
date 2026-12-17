@@ -1,18 +1,18 @@
 package com.onlasdan.sheetstack.material3
 
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.onlasdan.sheetstack.SheetConfig
 import com.onlasdan.sheetstack.SheetStackHost
 import com.onlasdan.sheetstack.SheetStackState
 
 /**
  * Builds a [SheetConfig] from the current [MaterialTheme]: surface
- * container colour, scrim, outline, and the large shape's top corners,
+ * container colour, scrim, outline, and the extra-large shape's top corners,
  * so stacked sheets look native next to Material3 components without the
  * core library depending on Material3.
  *
@@ -25,19 +25,22 @@ fun rememberMaterial3SheetConfig(
 ): SheetConfig {
     val colors = MaterialTheme.colorScheme
     val shapes = MaterialTheme.shapes
-    return remember(colors, shapes) {
+    val base = remember(colors, shapes) {
         SheetConfig(
             containerColor = colors.surfaceContainerLow,
             scrimColor = colors.scrim.copy(alpha = 0.40f),
             shape = RoundedCornerShape(
-                topStart = 28.dp,
-                topEnd = 28.dp,
+                topStart = shapes.extraLarge.topStart,
+                topEnd = shapes.extraLarge.topEnd,
+                bottomStart = CornerSize(0),
+                bottomEnd = CornerSize(0),
             ),
             handleColor = colors.onSurfaceVariant.copy(alpha = 0.40f),
             borderColor = colors.outlineVariant,
             shadowColor = androidx.compose.ui.graphics.Color.Black,
-        ).customize()
+        )
     }
+    return base.customize()
 }
 
 /**

@@ -205,9 +205,17 @@ internal fun StackBottomSheetImpl(
     val hasWrapDetent = options.detents.any { it is SheetDetent.WrapContent }
 
     // Legacy wrap-content sheet: fraction 0 = fully open, 1 = closed
-    // (offset by sheet height).
+    // (offset by sheet height). A morph sheet is positioned by its morph
+    // rect while growing, so its legacy fraction already sits at open.
     val fraction = remember {
-        Animatable(if (visible && !(animateIn && !inspection)) 0f else 1f)
+        Animatable(
+            initialLegacyFraction(
+                visible = visible,
+                animateIn = animateIn,
+                inInspection = inspection,
+                hasMorph = morphOrigin != null,
+            ),
+        )
     }
     // Flexible sheet: height in px, mirrored synchronously in
     // currentHeightPx so drag/nested-scroll math never waits on the
@@ -408,10 +416,13 @@ internal fun StackBottomSheetImpl(
 
         LaunchedEffect(visible) {
             if (visible) {
+                val firstShow = !rendered
                 rendered = true
                 if (morphOrigin != null && morphProgressOverride == null) {
                     // Grow out of the origin element; the height itself
                     // is already at its detent/wrap size.
+                    if (firstShow) morph.snapTo(0f)
+                    if (!flexible) fraction.snapTo(0f)
                     if (flexible && heightInitialized &&
                         abs(currentHeightPx - initialHeightPx) > 1f &&
                         heightJob?.isActive != true
@@ -491,9 +502,9 @@ internal fun StackBottomSheetImpl(
         }
         // Available height / wrap measurement changed (rotation, IME,
         // content growth): a settled sheet follows its detent.
-        LaunchedEffect(resolvedPx) {
+        LaunchedEffect(resolvedPx, morphActive) {
             if (flexible && visible && heightInitialized && !dragging &&
-                heightJob?.isActive != true && morphOrigin == null
+                heightJob?.isActive != true && !morphActive
             ) {
                 val target = resolvedPx[settledDetentIndex]
                 if (abs(currentHeightPx - target) > 1f) {
@@ -525,6 +536,7 @@ internal fun StackBottomSheetImpl(
         // Non-modal sheets (and modal sheets under a non-modal one)
         // render no scrim at all, so touches reach the content behind.
         if (showScrim) {
+            val scrimInteractionSource = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .fillMaxSize()
@@ -536,7 +548,7 @@ internal fun StackBottomSheetImpl(
                     .then(
                         if (interactive) {
                             Modifier.clickable(
-                                remember { MutableInteractionSource() }, indication = null,
+                                scrimInteractionSource, indication = null,
                                 role = if (config.closeOnScrimTap) Role.Button else null,
                                 onClickLabel = if (config.closeOnScrimTap) {
                                     config.scrimContentDescription
@@ -545,7 +557,13 @@ internal fun StackBottomSheetImpl(
                                 },
                             ) { if (config.closeOnScrimTap) onDismiss() }
                         } else {
-                            Modifier
+                            // A modal sheet that is already dismissing still
+                            // shows its scrim while the close spring runs; keep
+                            // that scrim blocking touches to the content behind
+                            // even though tapping it can no longer dismiss.
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures(onTap = {})
+                            }
                         },
                     ),
             )
@@ -653,7 +671,7 @@ internal fun StackBottomSheetImpl(
             bottom = hostHeightPx - imePx - peekPx,
         )
         val morphRect = if (morphActive) {
-            morphRect(morphOrigin!!.rect, targetRect, morphProgress)
+            morphRect(morphOrigin.rect, targetRect, morphProgress)
         } else {
             targetRect
         }
@@ -1067,3 +1085,15 @@ internal fun StackBottomSheetImpl(
         }
     }
 }
+
+/**
+ * Starting legacy (offset-based) progress for a sheet. A visible sheet
+ * that is not animating in starts open; a settling morph sheet also starts
+ * open because its bounds come from the morph rect, not the offset.
+ */
+internal fun initialLegacyFraction(
+    visible: Boolean,
+    animateIn: Boolean,
+    inInspection: Boolean,
+    hasMorph: Boolean,
+): Float = if (visible && (!animateIn || inInspection || hasMorph)) 0f else 1f

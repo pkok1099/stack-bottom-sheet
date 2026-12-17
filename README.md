@@ -252,13 +252,15 @@ Through a composite build, without copying the module in:
 // settings.gradle.kts of the consuming build
 includeBuild("../path/to/stack-bottom-sheet") {
     dependencySubstitution {
-        substitute(module("com.onlasdan:stack-bottom-sheet"))
-            .using(project(":"))
+        substitute(module("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet"))
+            .using(project(":stack-bottom-sheet"))
+        substitute(module("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3"))
+            .using(project(":stack-bottom-sheet-material3"))
     }
 }
 
 // app/build.gradle.kts
-dependencies { implementation("com.onlasdan:stack-bottom-sheet:0.1.0") }
+dependencies { implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:0.1.0") }
 ```
 
 The module carries its own `settings.gradle.kts` (plugin versions,

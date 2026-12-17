@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -58,11 +59,99 @@ fun SheetStackHost(
     config: SheetConfig = SheetConfig(),
     content: @Composable () -> Unit,
 ) {
+    val entries = state.entries
     val top = state.topEntry
-    BackHandler(
-        enabled = config.closeOnBackPress && top != null && top.options.modal,
+    val visualTop = entries.lastOrNull()
+    val dismissingModalTop =
+        visualTop?.isDismissing == true && visualTop.options.modal
+    val scrimOwner = sheetScrimOwner(entries)
+    // Index of the topmost modal sheet; sheets at/above it are
+    // interactive when the top sheet is non-modal.
+    val topModalIndex = entries.indexOfLast {
+        !it.isDismissing && it.options.modal
+    }
+    // An entry dismissed before the host ever composed it has no close
+    // spring to play; remove it instead of leaving it in the stack forever.
+    val dismissingCount = entries.count { it.isDismissing }
+    LaunchedEffect(entries.size, dismissingCount) {
+        state.removeUnrenderedDismissingEntries()
+    }
+    var hostOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { hostOriginInRoot = it.positionInRoot() },
     ) {
-        val entry = state.topEntry ?: return@BackHandler
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (scrimOwner != null) {
+                        // Modal top sheet: covered content leaves the
+                        // a11y tree. A non-modal top sheet leaves it in.
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            content()
+        }
+        entries.forEachIndexed { index, entry ->
+            // Levels above this sheet that are still logically open.
+            // A dismissing sheet peeks nowhere and dims nothing extra:
+            // the sheet under it is already becoming the top.
+            val depthFromTop = if (entry.isDismissing) {
+                0
+            } else {
+                entries.drop(index + 1).count { !it.isDismissing }
+            }
+            val isTop = !entry.isDismissing && depthFromTop == 0
+            // Modal top: only it is interactive. Non-modal top: it and
+            // everything down to the topmost modal sheet are. While a
+            // dismissing modal is still on top, nothing below it is.
+            val interactive = !entry.isDismissing && !dismissingModalTop &&
+                (isTop || (top?.options?.modal == false && index >= topModalIndex))
+            val isScrimOwner = entry === scrimOwner
+            val morphOrigin = entry.morphOrigin?.let { origin ->
+                SheetMorphOrigin(origin.rect.translate(-hostOriginInRoot))
+            }
+            key(entry.id) {
+                StackBottomSheet(
+                    visible = !entry.isDismissing,
+                    onDismiss = { state.dismiss(entry) },
+                    config = config,
+                    interactive = interactive,
+                    animateIn = entry.animateIn,
+                    scrimAlpha = if (isScrimOwner) 1f else 0f,
+                    peekOffset = config.peekOffsetPerLevel * depthFromTop,
+                    horizontalInset = config.peekInsetPerLevel * depthFromTop,
+                    requestFocus = isTop && entry.options.modal &&
+                        config.requestFocusOnOpen && !dismissingModalTop,
+                    onDismissed = { state.remove(entry) },
+                    options = entry.options,
+                    morphOrigin = morphOrigin,
+                    showScrim = isScrimOwner,
+                    detentRequestSeq = entry.detentRequestSeq,
+                    detentRequestIndex = entry.detentRequestIndex,
+                    onHeightStateChanged = { entry.heightState = it },
+                    content = entry.content,
+                )
+            }
+        }
+    }
+    // Registered after the content and sheet layers so its callback is
+    // added after theirs and takes precedence on the activity dispatcher.
+    BackHandler(
+        enabled = config.closeOnBackPress &&
+            ((top != null && top.options.modal) || dismissingModalTop),
+    ) {
+        val entry = state.topEntry
+        // While a modal sheet is still animating out on top, swallow
+        // back press so the underlying UI cannot react through it.
+        if (entry == null || !entry.options.modal || dismissingModalTop) {
+            return@BackHandler
+        }
         when (
             sheetBackAction(
                 modal = entry.options.modal,
@@ -77,72 +166,29 @@ fun SheetStackHost(
             SheetBackAction.Ignore -> Unit
         }
     }
-    var hostOriginInRoot by remember { mutableStateOf(Offset.Zero) }
-    Box(
-        modifier
-            .fillMaxSize()
-            .onGloballyPositioned { hostOriginInRoot = it.positionInRoot() },
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(
-                    if (state.isTopModal) {
-                        // Modal top sheet: covered content leaves the
-                        // a11y tree. A non-modal top sheet leaves it in.
-                        Modifier.clearAndSetSemantics {}
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
-            content()
-        }
-        val entries = state.entries
-        // Index of the topmost modal sheet; sheets at/above it are
-        // interactive when the top sheet is non-modal.
-        val topModalIndex = entries.indexOfLast {
-            !it.isDismissing && it.options.modal
-        }
-        entries.forEachIndexed { index, entry ->
-            // Levels above this sheet that are still logically open.
-            // A dismissing sheet peeks nowhere and dims nothing extra:
-            // the sheet under it is already becoming the top.
-            val depthFromTop = if (entry.isDismissing) {
-                0
-            } else {
-                entries.drop(index + 1).count { !it.isDismissing }
-            }
-            val isTop = !entry.isDismissing && depthFromTop == 0
-            // Modal top: only it is interactive. Non-modal top: it and
-            // everything down to the topmost modal sheet are.
-            val interactive = !entry.isDismissing &&
-                (isTop || (top?.options?.modal == false && index >= topModalIndex))
-            val morphOrigin = entry.morphOrigin?.let { origin ->
-                SheetMorphOrigin(origin.rect.translate(-hostOriginInRoot))
-            }
-            key(entry.id) {
-                StackBottomSheet(
-                    visible = !entry.isDismissing,
-                    onDismiss = { state.dismiss(entry) },
-                    config = config,
-                    interactive = interactive,
-                    animateIn = entry.animateIn,
-                    scrimAlpha = if (isTop && entry.options.modal) 1f else 0f,
-                    peekOffset = config.peekOffsetPerLevel * depthFromTop,
-                    horizontalInset = config.peekInsetPerLevel * depthFromTop,
-                    requestFocus = isTop && entry.options.modal &&
-                        config.requestFocusOnOpen,
-                    onDismissed = { state.remove(entry) },
-                    options = entry.options,
-                    morphOrigin = morphOrigin,
-                    showScrim = isTop && entry.options.modal,
-                    detentRequestSeq = entry.detentRequestSeq,
-                    detentRequestIndex = entry.detentRequestIndex,
-                    onHeightStateChanged = { entry.heightState = it },
-                    content = entry.content,
-                )
-            }
-        }
+}
+
+/**
+ * The sheet that owns the visible scrim, if any. A dismissing modal on
+ * top keeps blocking/dimming until it leaves composition; when a
+ * non-modal sheet is on top, only a modal sheet directly beneath a
+ * dismissing non-modal one can own the scrim.
+ */
+internal fun sheetScrimOwner(entries: List<SheetEntry>): SheetEntry? {
+    val visualTop = entries.lastOrNull()
+    val logicalTop = entries.lastOrNull { !it.isDismissing }
+    return when {
+        visualTop?.options?.modal == true -> visualTop
+        logicalTop?.options?.modal == true -> logicalTop
+        else -> null
     }
+}
+
+/**
+ * Drops entries that were dismissed before they ever rendered; they have
+ * no close spring to play and would otherwise stay in the stack forever.
+ */
+internal fun SheetStackState.removeUnrenderedDismissingEntries() {
+    entries.filter { it.isDismissing && it.heightState == null }
+        .forEach(::remove)
 }
