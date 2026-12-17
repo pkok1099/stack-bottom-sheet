@@ -23,7 +23,7 @@ via JitPack once a release is tagged:
 ```kotlin
 repositories { maven("https://jitpack.io") }
 dependencies {
-    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.1.0")
+    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.0.1")
 }
 ```
 
@@ -36,10 +36,10 @@ dependencies {
 
 ```kotlin
 // Material3 apps only, in addition to the core:
-implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.1.0")
+implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.0.1")
 ```
 
-Package: `com.onlasdan.sheetstack` · Version: `0.1.0` · minSdk 34 ·
+Package: `com.onlasdan.sheetstack` · Version: `0.0.1` · minSdk 34 ·
 compileSdk 37
 
 ## Usage
@@ -260,7 +260,7 @@ includeBuild("../path/to/stack-bottom-sheet") {
 }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:0.1.0") }
+dependencies { implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:0.0.1") }
 ```
 
 The module carries its own `settings.gradle.kts` (plugin versions,
