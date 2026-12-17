@@ -1,0 +1,126 @@
+package com.onlasdan.sheetstack
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Stack bookkeeping only; rendering and motion are covered by snapshots
+ *  and on-device checks, not here. */
+class SheetStackStateTest {
+
+    @Test
+    fun emptyStack() {
+        val state = SheetStackState()
+        assertTrue(state.isEmpty)
+        assertEquals(0, state.depth)
+        assertNull(state.topEntry)
+        assertTrue(state.entries.isEmpty())
+        assertFalse(state.pop())
+    }
+
+    @Test
+    fun pushIncreasesDepthAndTopIsLastPushed() {
+        val state = SheetStackState()
+        val first = state.push {}
+        val second = state.push {}
+        assertFalse(state.isEmpty)
+        assertEquals(2, state.depth)
+        assertSame(second, state.topEntry)
+        assertEquals(listOf(first, second), state.entries)
+    }
+
+    @Test
+    fun entryIdsAreStableAndUnique() {
+        val state = SheetStackState()
+        val ids = (1..5).map { state.push {}.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(ids.sorted(), ids)
+        state.pop()
+        val later = state.push {}
+        assertTrue(later.id !in ids)
+    }
+
+    @Test
+    fun popMarksTopDismissingButKeepsItUntilHostRemovesIt() {
+        val state = SheetStackState()
+        val first = state.push {}
+        val second = state.push {}
+        assertTrue(state.pop())
+        // Logically gone at once, physically present for the close spring.
+        assertEquals(1, state.depth)
+        assertSame(first, state.topEntry)
+        assertTrue(second.isDismissing)
+        assertEquals(listOf(first, second), state.entries)
+        state.remove(second)
+        assertEquals(listOf(first), state.entries)
+        assertEquals(1, state.depth)
+    }
+
+    @Test
+    fun popSkipsAlreadyDismissingEntries() {
+        val state = SheetStackState()
+        val first = state.push {}
+        state.push {}
+        assertTrue(state.pop())
+        assertTrue(state.pop())
+        assertTrue(first.isDismissing)
+        assertTrue(state.isEmpty)
+        assertFalse(state.pop())
+    }
+
+    @Test
+    fun dismissMiddleEntryLeavesSheetsAboveOpen() {
+        val state = SheetStackState()
+        val first = state.push {}
+        val second = state.push {}
+        val third = state.push {}
+        assertTrue(state.dismiss(second))
+        assertEquals(2, state.depth)
+        assertSame(third, state.topEntry)
+        assertFalse(first.isDismissing)
+        assertFalse(third.isDismissing)
+        // Dismissing twice, or an entry from another stack, is a no-op.
+        assertFalse(state.dismiss(second))
+        assertFalse(state.dismiss(SheetStackState().push {}))
+    }
+
+    @Test
+    fun dismissAllEmptiesLogicalStack() {
+        val state = SheetStackState()
+        repeat(3) { state.push {} }
+        state.dismissAll()
+        assertTrue(state.isEmpty)
+        assertEquals(0, state.depth)
+        assertNull(state.topEntry)
+        assertTrue(state.entries.all { it.isDismissing })
+        // Pushing again works while the old sheets animate out.
+        val fresh = state.push {}
+        assertEquals(1, state.depth)
+        assertSame(fresh, state.topEntry)
+    }
+
+    @Test
+    fun animateInDefaultsOnAndCanBeDisabled() {
+        val state = SheetStackState()
+        assertTrue(state.push {}.animateIn)
+        assertFalse(state.push(animateIn = false) {}.animateIn)
+    }
+
+    @Test
+    fun configDefaultsAreTheSheetConventions() {
+        val config = SheetConfig()
+        assertEquals(550f, config.openStiffness, 0f)
+        assertEquals(250f, config.closeStiffness, 0f)
+        assertEquals(400f, config.peekStiffness, 0f)
+        assertEquals(1f, config.dampingRatio, 0f)
+        assertTrue(config.closeStiffness < config.openStiffness)
+        assertEquals(0.25f, config.dismissThresholdFraction, 0f)
+        assertTrue(config.closeOnScrimTap)
+        assertTrue(config.closeOnHandleTap)
+        assertTrue(config.closeOnHandleDrag)
+        assertTrue(config.closeOnBackPress)
+    }
+}
