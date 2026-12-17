@@ -8,7 +8,7 @@ plugins {
 // raw Compose Foundation; this module only maps MaterialTheme defaults
 // (colorScheme, shapes) into SheetConfig.
 group = "com.github.pkok1099.stack-bottom-sheet"
-version = "0.0.1"
+version = "0.1.0"
 
 android {
     namespace = "com.onlasdan.sheetstack.material3"
