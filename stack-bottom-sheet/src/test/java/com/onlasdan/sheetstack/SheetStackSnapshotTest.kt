@@ -37,11 +37,12 @@ class SheetStackSnapshotTest {
             Column(Modifier.padding(16.dp).padding(top = 48.dp)) {
                 BasicText(
                     "Base content",
-                    style = TextStyle(
-                        color = Color(0xFF1C1C1E),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                    style =
+                        TextStyle(
+                            color = Color(0xFF1C1C1E),
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                 )
                 Spacer(Modifier.height(8.dp))
                 BasicText(
@@ -53,20 +54,26 @@ class SheetStackSnapshotTest {
     }
 
     @Composable
-    private fun SheetBody(title: String, rows: Int) {
+    private fun SheetBody(
+        title: String,
+        rows: Int,
+    ) {
         BasicText(
             title,
-            style = TextStyle(
-                color = Color(0xFF1C1C1E),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-            ),
+            style =
+                TextStyle(
+                    color = Color(0xFF1C1C1E),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
         )
         Spacer(Modifier.height(16.dp))
         repeat(rows) { index ->
             if (index > 0) Spacer(Modifier.height(12.dp))
             Box(
-                Modifier.fillMaxWidth().height(48.dp)
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFFF2F2F4)),
             )
@@ -75,30 +82,35 @@ class SheetStackSnapshotTest {
     }
 
     @Test
-    fun singleSheetNeutral() = paparazzi.snapshot {
-        val state = SheetStackState().apply {
-            push(animateIn = false) { SheetBody("Sheet one", rows = 3) }
+    fun singleSheetNeutral() =
+        paparazzi.snapshot {
+            val state =
+                SheetStackState().apply {
+                    push(animateIn = false) { SheetBody("Sheet one", rows = 3) }
+                }
+            SheetStackHost(state = state) { BaseContent() }
         }
-        SheetStackHost(state = state) { BaseContent() }
-    }
 
     @Composable
     private fun ExpandableBody(height: SheetHeightState) {
         // Poster block + title follow the live height state, the way
         // the showcase expandable demo interpolates its layout.
         Box(
-            Modifier.fillMaxWidth().height(height.lerp(90.dp, 260.dp))
+            Modifier
+                .fillMaxWidth()
+                .height(height.lerp(90.dp, 260.dp))
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFFF2A9BD)),
         )
         Spacer(Modifier.height(16.dp))
         BasicText(
             "Expandable ${(height.progress * 100).toInt()}%",
-            style = TextStyle(
-                color = Color(0xFF1C1C1E),
-                fontSize = height.lerp(16f, 28f).sp,
-                fontWeight = FontWeight.Bold,
-            ),
+            style =
+                TextStyle(
+                    color = Color(0xFF1C1C1E),
+                    fontSize = height.lerp(16f, 28f).sp,
+                    fontWeight = FontWeight.Bold,
+                ),
         )
         Spacer(Modifier.height(8.dp))
         BasicText(
@@ -110,68 +122,86 @@ class SheetStackSnapshotTest {
     }
 
     @Test
-    fun expandableCollapsedNeutral() = paparazzi.snapshot {
-        val state = SheetStackState().apply {
-            push(
-                animateIn = false,
-                options = SheetOptions.segmented(0.38f, 0.92f),
-            ) { height -> ExpandableBody(height) }
+    fun expandableCollapsedNeutral() =
+        paparazzi.snapshot {
+            val state =
+                SheetStackState().apply {
+                    push(
+                        animateIn = false,
+                        options = SheetOptions.segmented(0.38f, 0.92f),
+                    ) { height -> ExpandableBody(height) }
+                }
+            SheetStackHost(state = state) { BaseContent() }
         }
-        SheetStackHost(state = state) { BaseContent() }
-    }
 
     @Test
-    fun expandableExpandedNeutral() = paparazzi.snapshot {
-        val state = SheetStackState().apply {
-            push(
-                animateIn = false,
-                options = SheetOptions.segmented(
-                    0.38f, 0.92f, initialDetentIndex = 1,
-                ),
-            ) { height -> ExpandableBody(height) }
+    fun expandableExpandedNeutral() =
+        paparazzi.snapshot {
+            val state =
+                SheetStackState().apply {
+                    push(
+                        animateIn = false,
+                        options =
+                            SheetOptions.segmented(
+                                0.38f,
+                                0.92f,
+                                initialDetentIndex = 1,
+                            ),
+                    ) { height -> ExpandableBody(height) }
+                }
+            SheetStackHost(state = state) { BaseContent() }
         }
-        SheetStackHost(state = state) { BaseContent() }
-    }
 
     @Test
-    fun flexibleNonModalNeutral() = paparazzi.snapshot {
-        // Non-modal: no scrim, base content undimmed behind the sheet.
-        val state = SheetStackState().apply {
-            push(
-                animateIn = false,
-                options = SheetOptions.segmented(
-                    0.3f, 0.6f, 0.92f, modal = false, nestedScroll = true,
-                ),
-            ) { SheetBody("Non-modal flexible", rows = 2) }
+    fun flexibleNonModalNeutral() =
+        paparazzi.snapshot {
+            // Non-modal: no scrim, base content undimmed behind the sheet.
+            val state =
+                SheetStackState().apply {
+                    push(
+                        animateIn = false,
+                        options =
+                            SheetOptions.segmented(
+                                0.3f,
+                                0.6f,
+                                0.92f,
+                                modal = false,
+                                nestedScroll = true,
+                            ),
+                    ) { SheetBody("Non-modal flexible", rows = 2) }
+                }
+            SheetStackHost(state = state) { BaseContent() }
         }
-        SheetStackHost(state = state) { BaseContent() }
-    }
 
     @Test
-    fun morphMidwayNeutral() = paparazzi.snapshot {
-        // Container transform frozen mid-morph: bounds/shape between
-        // the origin pill (top) and the sheet rect (bottom).
-        Box(Modifier.fillMaxSize()) {
-            BaseContent()
-            StackBottomSheetImpl(
-                visible = true,
-                onDismiss = {},
-                animateIn = false,
-                morphOrigin = SheetMorphOrigin(
-                    Rect(left = 48f, top = 420f, right = 1032f, bottom = 570f),
-                ),
-                morphProgressOverride = 0.55f,
-            ) { SheetBody("Morphing sheet", rows = 2) }
+    fun morphMidwayNeutral() =
+        paparazzi.snapshot {
+            // Container transform frozen mid-morph: bounds/shape between
+            // the origin pill (top) and the sheet rect (bottom).
+            Box(Modifier.fillMaxSize()) {
+                BaseContent()
+                StackBottomSheetImpl(
+                    visible = true,
+                    onDismiss = {},
+                    animateIn = false,
+                    morphOrigin =
+                        SheetMorphOrigin(
+                            Rect(left = 48f, top = 420f, right = 1032f, bottom = 570f),
+                        ),
+                    morphProgressOverride = 0.55f,
+                ) { SheetBody("Morphing sheet", rows = 2) }
+            }
         }
-    }
 
     @Test
-    fun threeStackedSheetsNeutral() = paparazzi.snapshot {
-        val state = SheetStackState().apply {
-            push(animateIn = false) { SheetBody("Sheet one", rows = 4) }
-            push(animateIn = false) { SheetBody("Sheet two", rows = 3) }
-            push(animateIn = false) { SheetBody("Sheet three", rows = 2) }
+    fun threeStackedSheetsNeutral() =
+        paparazzi.snapshot {
+            val state =
+                SheetStackState().apply {
+                    push(animateIn = false) { SheetBody("Sheet one", rows = 4) }
+                    push(animateIn = false) { SheetBody("Sheet two", rows = 3) }
+                    push(animateIn = false) { SheetBody("Sheet three", rows = 2) }
+                }
+            SheetStackHost(state = state) { BaseContent() }
         }
-        SheetStackHost(state = state) { BaseContent() }
-    }
 }

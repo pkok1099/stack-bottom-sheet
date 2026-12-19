@@ -10,6 +10,8 @@ pluginManagement {
             when (requested.id.id) {
                 "com.android.library" -> useVersion("9.5.3")
                 "org.jetbrains.kotlin.plugin.compose" -> useVersion("2.4.21")
+                "dev.detekt" -> useVersion("2.0.0-alpha.7")
+                "org.jlleitschuh.gradle.ktlint" -> useVersion("15.0.1")
                 "app.cash.paparazzi" -> useVersion("2.0.0-alpha05.1")
             }
         }

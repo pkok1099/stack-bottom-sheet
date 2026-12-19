@@ -5,7 +5,6 @@ import org.junit.Test
 
 /** Pure initial-state rules for the legacy (offset) sheet progress. */
 class SheetInitialStateTest {
-
     @Test
     fun animatedOpenStartsClosed() {
         assertEquals(

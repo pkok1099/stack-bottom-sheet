@@ -20,26 +20,26 @@ import com.onlasdan.sheetstack.SheetStackState
  * defaults; override any of them through [customize].
  */
 @Composable
-fun rememberMaterial3SheetConfig(
-    customize: SheetConfig.() -> SheetConfig = { this },
-): SheetConfig {
+fun rememberMaterial3SheetConfig(customize: SheetConfig.() -> SheetConfig = { this }): SheetConfig {
     val colors = MaterialTheme.colorScheme
     val shapes = MaterialTheme.shapes
-    val base = remember(colors, shapes) {
-        SheetConfig(
-            containerColor = colors.surfaceContainerLow,
-            scrimColor = colors.scrim.copy(alpha = 0.40f),
-            shape = RoundedCornerShape(
-                topStart = shapes.extraLarge.topStart,
-                topEnd = shapes.extraLarge.topEnd,
-                bottomStart = CornerSize(0),
-                bottomEnd = CornerSize(0),
-            ),
-            handleColor = colors.onSurfaceVariant.copy(alpha = 0.40f),
-            borderColor = colors.outlineVariant,
-            shadowColor = androidx.compose.ui.graphics.Color.Black,
-        )
-    }
+    val base =
+        remember(colors, shapes) {
+            SheetConfig(
+                containerColor = colors.surfaceContainerLow,
+                scrimColor = colors.scrim.copy(alpha = 0.40f),
+                shape =
+                    RoundedCornerShape(
+                        topStart = shapes.extraLarge.topStart,
+                        topEnd = shapes.extraLarge.topEnd,
+                        bottomStart = CornerSize(0),
+                        bottomEnd = CornerSize(0),
+                    ),
+                handleColor = colors.onSurfaceVariant.copy(alpha = 0.40f),
+                borderColor = colors.outlineVariant,
+                shadowColor = androidx.compose.ui.graphics.Color.Black,
+            )
+        }
     return base.customize()
 }
 

@@ -40,19 +40,29 @@ data class SheetMorphOrigin(
  *     .clickable { sheets.push(morphOrigin = origin) { /* ... */ } })
  * ```
  */
-fun Modifier.captureSheetMorphOrigin(
-    onCaptured: (SheetMorphOrigin) -> Unit,
-): Modifier = onGloballyPositioned { coordinates ->
-    onCaptured(SheetMorphOrigin(coordinates.boundsInRoot()))
-}
+fun Modifier.captureSheetMorphOrigin(onCaptured: (SheetMorphOrigin) -> Unit): Modifier =
+    onGloballyPositioned { coordinates ->
+        onCaptured(SheetMorphOrigin(coordinates.boundsInRoot()))
+    }
 
 /** Interpolated morph bounds: [origin] at progress 0, [target] at 1.
  *  Pure, for unit tests. */
-internal fun morphRect(origin: Rect, target: Rect, progress: Float): Rect {
+internal fun morphRect(
+    origin: Rect,
+    target: Rect,
+    progress: Float,
+): Rect {
     val p = sanitizeUnitProgress(progress)
-    fun lerp(a: Float, b: Float): Float = a + (b - a) * p
-    val allFinite = origin.left.isFinite() && origin.top.isFinite() &&
-        origin.right.isFinite() && origin.bottom.isFinite()
+
+    fun lerp(
+        a: Float,
+        b: Float,
+    ): Float = a + (b - a) * p
+    val allFinite =
+        origin.left.isFinite() &&
+            origin.top.isFinite() &&
+            origin.right.isFinite() &&
+            origin.bottom.isFinite()
     if (!allFinite) return target
     return Rect(
         left = lerp(origin.left, target.left),
@@ -65,5 +75,9 @@ internal fun morphRect(origin: Rect, target: Rect, progress: Float): Rect {
 /** Sheet content alpha during a morph: fades in over the first 60% of
  *  the growth so the origin element appears to become the sheet rather
  *  than being covered by fully-formed content at pill size. */
-internal fun morphContentAlpha(progress: Float): Float =
-    (sanitizeUnitProgress(progress) / 0.6f).coerceIn(0f, 1f)
+private const val MORPH_CONTENT_FADE_FRACTION = 0.6f
+
+internal fun morphContentAlpha(progress: Float): Float {
+    val p = sanitizeUnitProgress(progress)
+    return (p / MORPH_CONTENT_FADE_FRACTION).coerceIn(0f, 1f)
+}

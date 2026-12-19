@@ -24,7 +24,9 @@ sealed interface SheetDetent {
     /** Height as a fraction (0, 1] of the available height (host height
      *  minus the keyboard inset). E.g. `Fraction(0.92f)` leaves a small
      *  gap at the top. */
-    data class Fraction(val fraction: Float) : SheetDetent {
+    data class Fraction(
+        val fraction: Float,
+    ) : SheetDetent {
         init {
             require(fraction > 0f && fraction <= 1f) {
                 "SheetDetent.Fraction must be within (0, 1], was $fraction"
@@ -33,7 +35,9 @@ sealed interface SheetDetent {
     }
 
     /** Height fixed in dp, coerced to the available height. */
-    data class Fixed(val height: Dp) : SheetDetent {
+    data class Fixed(
+        val height: Dp,
+    ) : SheetDetent {
         init {
             require(height > 0.dp && height.value.isFinite()) {
                 "SheetDetent.Fixed height must be positive and finite"
@@ -113,47 +117,58 @@ data class SheetOptions(
             initialDetentIndex: Int = 0,
             modal: Boolean = true,
             nestedScroll: Boolean = false,
-        ): SheetOptions = SheetOptions(
-            detents = fractions.map { SheetDetent.Fraction(it) },
-            initialDetentIndex = initialDetentIndex,
-            modal = modal,
-            nestedScroll = nestedScroll,
-        )
+        ): SheetOptions =
+            SheetOptions(
+                detents = fractions.map { SheetDetent.Fraction(it) },
+                initialDetentIndex = initialDetentIndex,
+                modal = modal,
+                nestedScroll = nestedScroll,
+            )
 
         /** Single fixed-height sheet coerced to the available height. */
         fun fixed(
             height: Dp,
             modal: Boolean = true,
             nestedScroll: Boolean = false,
-        ): SheetOptions = SheetOptions(
-            detents = listOf(SheetDetent.Fixed(height)),
-            initialDetentIndex = 0,
-            modal = modal,
-            nestedScroll = nestedScroll,
-        )
+        ): SheetOptions =
+            SheetOptions(
+                detents = listOf(SheetDetent.Fixed(height)),
+                initialDetentIndex = 0,
+                modal = modal,
+                nestedScroll = nestedScroll,
+            )
 
         /** Full-height sheet (100% of available height above the keyboard). */
         fun fullScreen(
             modal: Boolean = true,
             nestedScroll: Boolean = false,
-        ): SheetOptions = SheetOptions(
-            detents = listOf(SheetDetent.Fraction(1f)),
-            initialDetentIndex = 0,
-            modal = modal,
-            nestedScroll = nestedScroll,
-        )
+        ): SheetOptions =
+            SheetOptions(
+                detents = listOf(SheetDetent.Fraction(1f)),
+                initialDetentIndex = 0,
+                modal = modal,
+                nestedScroll = nestedScroll,
+            )
+
+        private const val HALF_DETENT_FRACTION = 0.5f
+        private const val FULL_DETENT_FRACTION = 0.92f
 
         /** Common two-detent sheet at 50% and 92% of available height. */
         fun halfAndFull(
             initialExpanded: Boolean = false,
             modal: Boolean = true,
             nestedScroll: Boolean = false,
-        ): SheetOptions = SheetOptions(
-            detents = listOf(SheetDetent.Fraction(0.5f), SheetDetent.Fraction(0.92f)),
-            initialDetentIndex = if (initialExpanded) 1 else 0,
-            modal = modal,
-            nestedScroll = nestedScroll,
-        )
+        ): SheetOptions =
+            SheetOptions(
+                detents =
+                    listOf(
+                        SheetDetent.Fraction(HALF_DETENT_FRACTION),
+                        SheetDetent.Fraction(FULL_DETENT_FRACTION),
+                    ),
+                initialDetentIndex = if (initialExpanded) 1 else 0,
+                modal = modal,
+                nestedScroll = nestedScroll,
+            )
     }
 }
 
@@ -188,16 +203,24 @@ data class SheetHeightState(
     val isExpandedAboveInitial: Boolean,
 ) {
     /** Interpolates [start]..[end] by [progress]; for sizes/alphas. */
-    fun lerp(start: Float, end: Float): Float = start + (end - start) * progress
+    fun lerp(
+        start: Float,
+        end: Float,
+    ): Float = start + (end - start) * progress
 
     /** Interpolates [start]..[end] by [progress]; for dp sizes. */
-    fun lerp(start: Dp, end: Dp): Dp = start + (end - start) * progress
+    fun lerp(
+        start: Dp,
+        end: Dp,
+    ): Dp = start + (end - start) * progress
 }
 
 /** Outcome of releasing a height drag/fling. */
 internal sealed interface DetentSnap {
     /** Spring to the detent at [index] in the detents list. */
-    data class ToDetent(val index: Int) : DetentSnap
+    data class ToDetent(
+        val index: Int,
+    ) : DetentSnap
 
     /** Dragged/flung below the lowest detent: dismiss the sheet. */
     data object Dismiss : DetentSnap
@@ -210,7 +233,6 @@ internal sealed interface DetentSnap {
  * sheet is growing (finger moving up).
  */
 internal object DetentMath {
-
     /** Resolves [detents] against [availableHeight]; [wrapContentHeight]
      *  is the measured natural content height for [SheetDetent.WrapContent].
      *  Every result is coerced into 0..[availableHeight]. Order is the
@@ -222,36 +244,47 @@ internal object DetentMath {
         wrapContentHeight: Float,
         fixedScale: Float = 1f,
     ): List<Float> {
-        val safeAvailable = if (availableHeight.isFinite()) {
-            availableHeight.coerceAtLeast(0f)
-        } else {
-            0f
-        }
+        val safeAvailable =
+            if (availableHeight.isFinite()) {
+                availableHeight.coerceAtLeast(0f)
+            } else {
+                0f
+            }
         val safeWrap = if (wrapContentHeight.isFinite()) wrapContentHeight else 0f
         val safeScale = if (fixedScale.isFinite()) fixedScale.coerceAtLeast(0f) else 1f
         return detents.map { detent ->
-            val raw = when (detent) {
-                is SheetDetent.Fraction -> detent.fraction * safeAvailable
-                is SheetDetent.Fixed -> detent.height.value * safeScale
-                SheetDetent.WrapContent -> safeWrap
-            }
+            val raw =
+                when (detent) {
+                    is SheetDetent.Fraction -> detent.fraction * safeAvailable
+                    is SheetDetent.Fixed -> detent.height.value * safeScale
+                    SheetDetent.WrapContent -> safeWrap
+                }
             if (raw.isFinite()) raw.coerceIn(0f, safeAvailable) else 0f
         }
     }
 
     /** 0 at the lowest resolved detent, 1 at the highest; 0 when all
      *  detents resolve to the same height. */
-    fun progress(height: Float, resolved: List<Float>): Float {
+    fun progress(
+        height: Float,
+        resolved: List<Float>,
+    ): Float {
         if (resolved.isEmpty() || !height.isFinite()) return 0f
         val low = resolved.min()
         val high = resolved.max()
-        if (!low.isFinite() || !high.isFinite() || high <= low) return 0f
-        return ((height - low) / (high - low)).coerceIn(0f, 1f)
+        return if (low.isFinite() && high.isFinite() && high > low) {
+            ((height - low) / (high - low)).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
     }
 
     /** Index of the resolved detent nearest [height]; ties go to the
      *  lower detent. */
-    fun nearestIndex(height: Float, resolved: List<Float>): Int =
+    fun nearestIndex(
+        height: Float,
+        resolved: List<Float>,
+    ): Int =
         resolved.indices.minWithOrNull(
             compareBy<Int>({ abs(resolved[it] - height) }, { resolved[it] }),
         ) ?: 0
@@ -259,23 +292,34 @@ internal object DetentMath {
     /** (lower detent index, 0..1 progress to the next detent up) for
      *  [height]. Below the lowest detent this is (lowest, 0); at/above
      *  the highest it is (highest, 1) when there are several detents. */
-    fun segment(height: Float, resolved: List<Float>): Pair<Int, Float> {
+    fun segment(
+        height: Float,
+        resolved: List<Float>,
+    ): Pair<Int, Float> {
         if (resolved.isEmpty()) return 0 to 0f
         val sorted = resolved.indices.sortedBy { resolved[it] }
-        if (!height.isFinite()) return sorted.first() to 0f
-        if (sorted.size == 1) return sorted[0] to 0f
-        if (height <= resolved[sorted.first()]) return sorted.first() to 0f
-        if (height >= resolved[sorted.last()]) return sorted[sorted.lastIndex - 1] to 1f
-        for (i in 0 until sorted.lastIndex) {
-            val lower = sorted[i]
-            val upper = sorted[i + 1]
-            if (height <= resolved[upper]) {
-                val span = resolved[upper] - resolved[lower]
-                val p = if (span <= 0f) 1f else (height - resolved[lower]) / span
-                return lower to p.coerceIn(0f, 1f)
+        val result =
+            when {
+                !height.isFinite() || sorted.size == 1 || height <= resolved[sorted.first()] ->
+                    sorted.first() to 0f
+                height >= resolved[sorted.last()] ->
+                    sorted[sorted.lastIndex - 1] to 1f
+                else -> findSegment(height, resolved, sorted)
             }
-        }
-        return sorted[sorted.lastIndex - 1] to 1f
+        return result
+    }
+
+    private fun findSegment(
+        height: Float,
+        resolved: List<Float>,
+        sorted: List<Int>,
+    ): Pair<Int, Float> {
+        val upperIdx = (1..sorted.lastIndex).firstOrNull { height <= resolved[sorted[it]] } ?: sorted.lastIndex
+        val lower = sorted[upperIdx - 1]
+        val upper = sorted[upperIdx]
+        val span = resolved[upper] - resolved[lower]
+        val p = if (span <= 0f) 1f else (height - resolved[lower]) / span
+        return lower to p.coerceIn(0f, 1f)
     }
 
     /**
@@ -307,22 +351,27 @@ internal object DetentMath {
         val safeHeight = if (height.isFinite()) height else 0f
         val safeVelocity = if (heightVelocity.isFinite()) heightVelocity else 0f
         val lowest = resolved.min()
-        if (safeHeight < lowest - dismissDistance) return DetentSnap.Dismiss
-        if (safeHeight < lowest - dismissFlingMinDistance &&
-            safeVelocity < -dismissFlingVelocity
-        ) {
-            return DetentSnap.Dismiss
+        val dismissedByDistance = safeHeight < lowest - dismissDistance
+        val dismissedByFling =
+            safeHeight < lowest - dismissFlingMinDistance && safeVelocity < -dismissFlingVelocity
+        return when {
+            dismissedByDistance || dismissedByFling -> DetentSnap.Dismiss
+            abs(safeVelocity) > flingVelocity -> DetentSnap.ToDetent(flingTarget(safeHeight, safeVelocity, resolved))
+            else -> DetentSnap.ToDetent(nearestIndex(safeHeight, resolved))
         }
-        if (abs(safeVelocity) > flingVelocity) {
-            val sorted = resolved.indices.sortedBy { resolved[it] }
-            val target = if (safeVelocity > 0f) {
-                sorted.firstOrNull { resolved[it] > safeHeight + EPSILON } ?: sorted.last()
-            } else {
-                sorted.lastOrNull { resolved[it] < safeHeight - EPSILON } ?: sorted.first()
-            }
-            return DetentSnap.ToDetent(target)
+    }
+
+    private fun flingTarget(
+        height: Float,
+        velocity: Float,
+        resolved: List<Float>,
+    ): Int {
+        val sorted = resolved.indices.sortedBy { resolved[it] }
+        return if (velocity > 0f) {
+            sorted.firstOrNull { resolved[it] > height + EPSILON } ?: sorted.last()
+        } else {
+            sorted.lastOrNull { resolved[it] < height - EPSILON } ?: sorted.first()
         }
-        return DetentSnap.ToDetent(nearestIndex(safeHeight, resolved))
     }
 
     private const val EPSILON = 1f
@@ -351,11 +400,11 @@ internal fun shouldDismissLegacyDrag(
     flingVelocity: Float,
     minFlingDistance: Float,
 ): Boolean {
-    if (!sheetHeight.isFinite() || sheetHeight <= 0f || !dragDistance.isFinite()) return false
+    val validBounds = sheetHeight.isFinite() && sheetHeight > 0f && dragDistance.isFinite()
+    if (!validBounds) return false
     val safeVelocity = if (velocity.isFinite()) velocity else 0f
     val distanceThreshold = minOf(sheetHeight * thresholdFraction, thresholdDistance)
-    if (dragDistance > distanceThreshold) return true
-    return dragDistance > minFlingDistance && safeVelocity > flingVelocity
+    return dragDistance > distanceThreshold || (dragDistance > minFlingDistance && safeVelocity > flingVelocity)
 }
 
 /** What back press does to the top sheet; see [SheetOptions.modal]. */
@@ -371,27 +420,37 @@ internal fun sheetBackAction(
     modal: Boolean,
     expandedAboveInitial: Boolean,
     closeOnBackPress: Boolean,
-): SheetBackAction = when {
-    !closeOnBackPress || !modal -> SheetBackAction.Ignore
-    expandedAboveInitial -> SheetBackAction.CollapseToInitial
-    else -> SheetBackAction.Pop
-}
+): SheetBackAction =
+    when {
+        !closeOnBackPress || !modal -> SheetBackAction.Ignore
+        expandedAboveInitial -> SheetBackAction.CollapseToInitial
+        else -> SheetBackAction.Pop
+    }
 
 /** Sanitizes a 0..1 progress float, mapping NaN/Infinity to 0. */
-internal fun sanitizeUnitProgress(progress: Float): Float =
-    if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+internal fun sanitizeUnitProgress(progress: Float): Float = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+
+private const val PREDICTIVE_BACK_SCALE_REDUCTION = 0.06f
+private const val PREDICTIVE_BACK_TRANSLATION_DP = 28f
+private const val PREDICTIVE_BACK_SCRIM_REDUCTION = 0.35f
 
 /** Scale factor applied to a modal sheet during a predictive-back swipe. */
-internal fun predictiveBackScale(progress: Float): Float =
-    1f - 0.06f * sanitizeUnitProgress(progress)
+internal fun predictiveBackScale(progress: Float): Float {
+    val p = sanitizeUnitProgress(progress)
+    return 1f - PREDICTIVE_BACK_SCALE_REDUCTION * p
+}
 
 /** Vertical translation (dp, positive downward) during a predictive-back swipe. */
-internal fun predictiveBackTranslationDp(progress: Float): Float =
-    28f * sanitizeUnitProgress(progress)
+internal fun predictiveBackTranslationDp(progress: Float): Float {
+    val p = sanitizeUnitProgress(progress)
+    return PREDICTIVE_BACK_TRANSLATION_DP * p
+}
 
 /** Scrim alpha multiplier during a predictive-back swipe. */
-internal fun predictiveBackScrimFactor(progress: Float): Float =
-    1f - 0.35f * sanitizeUnitProgress(progress)
+internal fun predictiveBackScrimFactor(progress: Float): Float {
+    val p = sanitizeUnitProgress(progress)
+    return 1f - PREDICTIVE_BACK_SCRIM_REDUCTION * p
+}
 
 /** Pure decision for whether a downward handle drag should dismiss the
  *  software keyboard first before moving/dismissing the sheet. */
@@ -401,7 +460,8 @@ internal fun shouldHideImeBeforeDrag(
     alreadyHidThisDrag: Boolean,
     downwardDragPx: Float,
     thresholdPx: Float,
-): Boolean = hideImeOnDragDown &&
-    imeVisible &&
-    !alreadyHidThisDrag &&
-    downwardDragPx > thresholdPx
+): Boolean =
+    hideImeOnDragDown &&
+        imeVisible &&
+        !alreadyHidThisDrag &&
+        downwardDragPx > thresholdPx

@@ -1,6 +1,8 @@
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("dev.detekt")
+    id("org.jlleitschuh.gradle.ktlint")
     id("maven-publish")
 }
 

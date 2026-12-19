@@ -9,10 +9,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * One sheet in a [SheetStackState]. [id] is stable for the entry's whole
@@ -55,12 +55,6 @@ class SheetEntry internal constructor(
      */
     val content: @Composable ColumnScope.(SheetHeightState) -> Unit,
 ) {
-    /**
-     * True once dismissal has been requested and the close spring is
-     * playing. The entry stays in [SheetStackState.entries] until the
-     * host reports the animation finished, but it no longer counts
-     * towards [SheetStackState.depth] and is not interactive.
-     */
     /** Current per-sheet behaviour; update dynamically with [updateOptions]. */
     var options: SheetOptions by mutableStateOf(options)
         internal set
@@ -108,8 +102,9 @@ class SheetEntry internal constructor(
     /** Index of the detent nearest the current height (the initial
      *  detent before first layout). */
     val currentDetentIndex: Int
-        get() = (heightState?.nearestDetentIndex ?: options.initialDetentIndex)
-            .coerceIn(options.detents.indices)
+        get() =
+            (heightState?.nearestDetentIndex ?: options.initialDetentIndex)
+                .coerceIn(options.detents.indices)
 
     /** Monotonic counter + target detent of the latest
      *  [animateToDetent] request; consumed by the host. */
@@ -202,18 +197,19 @@ class SheetStackState {
         onDragEnd: (() -> Unit)? = null,
         content: @Composable ColumnScope.(SheetHeightState) -> Unit,
     ): SheetEntry {
-        val entry = SheetEntry(
-            id = nextId++,
-            animateIn = animateIn,
-            options = options,
-            key = key,
-            morphOrigin = morphOrigin,
-            confirmDismiss = confirmDismiss,
-            onDetentChanged = onDetentChanged,
-            onDragStart = onDragStart,
-            onDragEnd = onDragEnd,
-            content = content,
-        )
+        val entry =
+            SheetEntry(
+                id = nextId++,
+                animateIn = animateIn,
+                options = options,
+                key = key,
+                morphOrigin = morphOrigin,
+                confirmDismiss = confirmDismiss,
+                onDetentChanged = onDetentChanged,
+                onDragStart = onDragStart,
+                onDragEnd = onDragEnd,
+                content = content,
+            )
         mutableEntries.add(entry)
         return entry
     }
@@ -292,15 +288,21 @@ class SheetStackState {
      * sheet. Returns the number of sheets dismissed. Returns 0 when
      * [entry] is not an open member of this stack.
      */
-    fun popTo(entry: SheetEntry, force: Boolean = false): Int {
+    fun popTo(
+        entry: SheetEntry,
+        force: Boolean = false,
+    ): Int {
         val targetIndex = mutableEntries.indexOfFirst { it === entry && !it.isDismissing }
         if (targetIndex < 0) return 0
         var count = 0
         val above = mutableEntries.subList(targetIndex + 1, mutableEntries.size).asReversed().toList()
+        var keepPopping = true
         for (candidate in above) {
-            if (candidate.isDismissing || candidate !in mutableEntries) continue
-            val ok = if (force) forceDismiss(candidate) else dismiss(candidate)
-            if (ok) count++ else break
+            if (!keepPopping) break
+            if (!candidate.isDismissing && candidate in mutableEntries) {
+                val ok = if (force) forceDismiss(candidate) else dismiss(candidate)
+                if (ok) count++ else keepPopping = false
+            }
         }
         return count
     }
@@ -319,9 +321,13 @@ class SheetStackState {
      * entry (which stays open). Returns the number of sheets dismissed. If
      * no open entry matches, nothing is dismissed and 0 is returned.
      */
-    fun popUntil(force: Boolean = false, predicate: (SheetEntry) -> Boolean): Int {
-        val target = mutableEntries.lastOrNull { !it.isDismissing && predicate(it) }
-            ?: return 0
+    fun popUntil(
+        force: Boolean = false,
+        predicate: (SheetEntry) -> Boolean,
+    ): Int {
+        val target =
+            mutableEntries.lastOrNull { !it.isDismissing && predicate(it) }
+                ?: return 0
         return popTo(target, force = force)
     }
 
@@ -329,8 +335,10 @@ class SheetStackState {
      * Dismisses open sheets above the topmost open entry matching [key].
      * Returns the number of sheets dismissed.
      */
-    fun popToKey(key: Any, force: Boolean = false): Int =
-        popUntil(force = force) { it.key == key }
+    fun popToKey(
+        key: Any,
+        force: Boolean = false,
+    ): Int = popUntil(force = force) { it.key == key }
 
     /**
      * Pushes a sheet and suspends until the sheet calls `complete(value)`.
@@ -351,38 +359,40 @@ class SheetStackState {
         onDragStart: (() -> Unit)? = null,
         onDragEnd: (() -> Unit)? = null,
         content: @Composable ColumnScope.(height: SheetHeightState, complete: (T) -> Unit) -> Unit,
-    ): T? = suspendCancellableCoroutine { cont ->
-        val resolved = AtomicBoolean(false)
-        lateinit var entry: SheetEntry
-        val complete: (T) -> Unit = { result ->
-            if (resolved.compareAndSet(false, true)) {
-                forceDismiss(entry)
-                if (cont.isActive) cont.resume(result)
+    ): T? =
+        suspendCancellableCoroutine { cont ->
+            val resolved = AtomicBoolean(false)
+            lateinit var entry: SheetEntry
+            val complete: (T) -> Unit = { result ->
+                if (resolved.compareAndSet(false, true)) {
+                    forceDismiss(entry)
+                    if (cont.isActive) cont.resume(result)
+                }
+            }
+            entry =
+                push(
+                    animateIn = animateIn,
+                    options = options,
+                    key = key,
+                    morphOrigin = morphOrigin,
+                    confirmDismiss = confirmDismiss,
+                    onDetentChanged = onDetentChanged,
+                    onDragStart = onDragStart,
+                    onDragEnd = onDragEnd,
+                ) { height ->
+                    content(height, complete)
+                }
+            entry.onResultDismissed = {
+                if (resolved.compareAndSet(false, true)) {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+            cont.invokeOnCancellation {
+                if (resolved.compareAndSet(false, true)) {
+                    forceDismiss(entry)
+                }
             }
         }
-        entry = push(
-            animateIn = animateIn,
-            options = options,
-            key = key,
-            morphOrigin = morphOrigin,
-            confirmDismiss = confirmDismiss,
-            onDetentChanged = onDetentChanged,
-            onDragStart = onDragStart,
-            onDragEnd = onDragEnd,
-        ) { height ->
-            content(height, complete)
-        }
-        entry.onResultDismissed = {
-            if (resolved.compareAndSet(false, true)) {
-                if (cont.isActive) cont.resume(null)
-            }
-        }
-        cont.invokeOnCancellation {
-            if (resolved.compareAndSet(false, true)) {
-                forceDismiss(entry)
-            }
-        }
-    }
 
     /**
      * Dismisses [entry] wherever it sits in the stack. Sheets above it
@@ -390,9 +400,9 @@ class SheetStackState {
      * already dismissing, or [SheetEntry.confirmDismiss] returns false.
      */
     fun dismiss(entry: SheetEntry): Boolean {
-        if (entry.isDismissing || entry !in mutableEntries) return false
-        if (entry.confirmDismiss?.invoke() == false) return false
-        if (entry.isDismissing || entry !in mutableEntries) return false
+        val eligible = !entry.isDismissing && entry in mutableEntries
+        val allowed = eligible && entry.confirmDismiss?.invoke() != false
+        if (!allowed || entry.isDismissing || entry !in mutableEntries) return false
         entry.isDismissing = true
         entry.predictiveBackProgress = 0f
         val callback = entry.onResultDismissed

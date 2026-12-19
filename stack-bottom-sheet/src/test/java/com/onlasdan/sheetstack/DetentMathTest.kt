@@ -15,7 +15,6 @@ import org.junit.Test
  * height dp/second, positive while growing.
  */
 class DetentMathTest {
-
     // Segmented 0.3 / 0.6 / 0.92 of an 800 dp available height.
     private val resolved = listOf(240f, 480f, 736f)
     private val dismissDistance = 60f // min(25% of 240, 96)
@@ -24,9 +23,17 @@ class DetentMathTest {
 
     private val minFlingDistance = 32f
 
-    private fun snap(height: Float, velocity: Float = 0f): DetentSnap =
+    private fun snap(
+        height: Float,
+        velocity: Float = 0f,
+    ): DetentSnap =
         DetentMath.snap(
-            height, velocity, resolved, dismissDistance, fling, dismissFling,
+            height,
+            velocity,
+            resolved,
+            dismissDistance,
+            fling,
+            dismissFling,
             dismissFlingMinDistance = minFlingDistance,
         )
 
@@ -34,15 +41,19 @@ class DetentMathTest {
 
     @Test
     fun resolveFractionFixedAndWrap() {
-        val detents = listOf(
-            SheetDetent.Fraction(0.3f),
-            SheetDetent.Fixed(500.dp),
-            SheetDetent.WrapContent,
-            SheetDetent.Fraction(0.92f),
-        )
-        val resolved = DetentMath.resolve(
-            detents, availableHeight = 800f, wrapContentHeight = 320f,
-        )
+        val detents =
+            listOf(
+                SheetDetent.Fraction(0.3f),
+                SheetDetent.Fixed(500.dp),
+                SheetDetent.WrapContent,
+                SheetDetent.Fraction(0.92f),
+            )
+        val resolved =
+            DetentMath.resolve(
+                detents,
+                availableHeight = 800f,
+                wrapContentHeight = 320f,
+            )
         listOf(240f, 500f, 320f, 736f).forEachIndexed { index, expected ->
             assertEquals(expected, resolved[index], 0.01f)
         }
@@ -50,11 +61,12 @@ class DetentMathTest {
 
     @Test
     fun resolveCoercesToAvailableHeight() {
-        val detents = listOf(
-            SheetDetent.Fixed(1200.dp),
-            SheetDetent.WrapContent,
-            SheetDetent.Fraction(1f),
-        )
+        val detents =
+            listOf(
+                SheetDetent.Fixed(1200.dp),
+                SheetDetent.WrapContent,
+                SheetDetent.Fraction(1f),
+            )
         assertEquals(
             listOf(800f, 800f, 800f),
             DetentMath.resolve(detents, availableHeight = 800f, wrapContentHeight = 950f),
@@ -189,7 +201,10 @@ class DetentMathTest {
 
     @Test
     fun legacySlightDragSnapsBackHoweverFast() {
-        fun dismiss(drag: Float, velocity: Float) = shouldDismissLegacyDrag(
+        fun dismiss(
+            drag: Float,
+            velocity: Float,
+        ) = shouldDismissLegacyDrag(
             dragDistance = drag,
             sheetHeight = 400f,
             velocity = velocity,
@@ -263,17 +278,18 @@ class DetentMathTest {
 
     @Test
     fun heightStateLerp() {
-        val state = SheetHeightState(
-            currentHeight = 488.dp,
-            availableHeight = 800.dp,
-            fraction = 0.61f,
-            progress = 0.5f,
-            lowerDetentIndex = 1,
-            segmentProgress = 0f,
-            nearestDetentIndex = 1,
-            detentHeights = listOf(240.dp, 480.dp, 736.dp),
-            isExpandedAboveInitial = true,
-        )
+        val state =
+            SheetHeightState(
+                currentHeight = 488.dp,
+                availableHeight = 800.dp,
+                fraction = 0.61f,
+                progress = 0.5f,
+                lowerDetentIndex = 1,
+                segmentProgress = 0f,
+                nearestDetentIndex = 1,
+                detentHeights = listOf(240.dp, 480.dp, 736.dp),
+                isExpandedAboveInitial = true,
+            )
         assertEquals(20f, state.lerp(12f, 28f), 0.001f)
         assertEquals(200.dp, state.lerp(100.dp, 300.dp))
     }

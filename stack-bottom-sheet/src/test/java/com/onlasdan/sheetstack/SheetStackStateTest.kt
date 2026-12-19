@@ -5,13 +5,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import kotlin.coroutines.startCoroutine
 import org.junit.Test
+import kotlin.coroutines.startCoroutine
 
 /** Stack bookkeeping only; rendering and motion are covered by snapshots
  *  and on-device checks, not here. */
 class SheetStackStateTest {
-
     @Test
     fun emptyStack() {
         val state = SheetStackState()
@@ -185,10 +184,18 @@ class SheetStackStateTest {
     @Test
     fun maxWidthValidation() {
         SheetConfig(maxWidth = androidx.compose.ui.unit.Dp.Unspecified)
-        SheetConfig(maxWidth = androidx.compose.ui.unit.Dp(560f))
+        SheetConfig(
+            maxWidth =
+                androidx.compose.ui.unit
+                    .Dp(560f),
+        )
         var threw = false
         try {
-            SheetConfig(maxWidth = androidx.compose.ui.unit.Dp(0f))
+            SheetConfig(
+                maxWidth =
+                    androidx.compose.ui.unit
+                        .Dp(0f),
+            )
         } catch (_: IllegalArgumentException) {
             threw = true
         }
@@ -257,20 +264,23 @@ class SheetStackStateTest {
 
     @Test
     fun configRejectsNegativeDimensions() {
-        val neg = androidx.compose.ui.unit.Dp(-1f)
-        val cases = listOf<() -> Unit>(
-            { SheetConfig(dismissThreshold = neg) },
-            { SheetConfig(flingVelocityThreshold = neg) },
-            { SheetConfig(minFlingDismissDistance = neg) },
-            { SheetConfig(detentFlingVelocityThreshold = neg) },
-            { SheetConfig(borderWidth = neg) },
-            { SheetConfig(shadowElevation = neg) },
-            { SheetConfig(handleHeight = neg) },
-            { SheetConfig(handleWidth = neg) },
-            { SheetConfig(handleThickness = neg) },
-            { SheetConfig(horizontalPadding = neg) },
-            { SheetConfig(bottomPadding = neg) },
-        )
+        val neg =
+            androidx.compose.ui.unit
+                .Dp(-1f)
+        val cases =
+            listOf<() -> Unit>(
+                { SheetConfig(dismissThreshold = neg) },
+                { SheetConfig(flingVelocityThreshold = neg) },
+                { SheetConfig(minFlingDismissDistance = neg) },
+                { SheetConfig(detentFlingVelocityThreshold = neg) },
+                { SheetConfig(borderWidth = neg) },
+                { SheetConfig(shadowElevation = neg) },
+                { SheetConfig(handleHeight = neg) },
+                { SheetConfig(handleWidth = neg) },
+                { SheetConfig(handleThickness = neg) },
+                { SheetConfig(horizontalPadding = neg) },
+                { SheetConfig(bottomPadding = neg) },
+            )
         cases.forEach { block ->
             var threw = false
             try {
@@ -340,12 +350,14 @@ class SheetStackStateTest {
         val block: suspend () -> Unit = {
             outcome = state.pushForResult<String> { _, _ -> }
         }
-        val cont = object : kotlin.coroutines.Continuation<Unit> {
-            override val context = kotlin.coroutines.EmptyCoroutineContext
-            override fun resumeWith(result: Result<Unit>) {
-                result.getOrThrow()
+        val cont =
+            object : kotlin.coroutines.Continuation<Unit> {
+                override val context = kotlin.coroutines.EmptyCoroutineContext
+
+                override fun resumeWith(result: Result<Unit>) {
+                    result.getOrThrow()
+                }
             }
-        }
         block.startCoroutine(cont)
         assertEquals(1, state.depth)
         assertTrue(state.pop())
@@ -354,14 +366,21 @@ class SheetStackStateTest {
 
     @Test
     fun configAndDetentRejectNonFiniteValues() {
-        val cases = listOf<() -> Unit>(
-            { SheetConfig(openStiffness = Float.POSITIVE_INFINITY) },
-            { SheetConfig(dampingRatio = Float.POSITIVE_INFINITY) },
-            { SheetConfig(dismissThreshold = androidx.compose.ui.unit.Dp.Infinity) },
-            { SheetConfig(morphOriginCornerRadius = androidx.compose.ui.unit.Dp.Infinity) },
-            { SheetConfig(morphCornerRadius = androidx.compose.ui.unit.Dp(-2f)) },
-            { SheetDetent.Fixed(androidx.compose.ui.unit.Dp.Infinity) },
-        )
+        val cases =
+            listOf<() -> Unit>(
+                { SheetConfig(openStiffness = Float.POSITIVE_INFINITY) },
+                { SheetConfig(dampingRatio = Float.POSITIVE_INFINITY) },
+                { SheetConfig(dismissThreshold = androidx.compose.ui.unit.Dp.Infinity) },
+                { SheetConfig(morphOriginCornerRadius = androidx.compose.ui.unit.Dp.Infinity) },
+                {
+                    SheetConfig(
+                        morphCornerRadius =
+                            androidx.compose.ui.unit
+                                .Dp(-2f),
+                    )
+                },
+                { SheetDetent.Fixed(androidx.compose.ui.unit.Dp.Infinity) },
+            )
         cases.forEach { block ->
             var threw = false
             try {
@@ -396,12 +415,13 @@ class SheetStackStateTest {
     fun dismissGuardsAgainstReentrantMutation() {
         val state = SheetStackState()
         lateinit var entry: SheetEntry
-        entry = state.push(
-            confirmDismiss = {
-                state.forceDismiss(entry)
-                true
-            },
-        ) {}
+        entry =
+            state.push(
+                confirmDismiss = {
+                    state.forceDismiss(entry)
+                    true
+                },
+            ) {}
         assertFalse(state.dismiss(entry))
         assertTrue(entry.isDismissing)
         assertEquals(0, state.depth)
