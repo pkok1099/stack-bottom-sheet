@@ -35,7 +35,9 @@ sealed interface SheetDetent {
     /** Height fixed in dp, coerced to the available height. */
     data class Fixed(val height: Dp) : SheetDetent {
         init {
-            require(height > 0.dp) { "SheetDetent.Fixed height must be positive" }
+            require(height > 0.dp && height.value.isFinite()) {
+                "SheetDetent.Fixed height must be positive and finite"
+            }
         }
     }
 
@@ -219,21 +221,31 @@ internal object DetentMath {
         availableHeight: Float,
         wrapContentHeight: Float,
         fixedScale: Float = 1f,
-    ): List<Float> = detents.map { detent ->
-        val raw = when (detent) {
-            is SheetDetent.Fraction -> detent.fraction * availableHeight
-            is SheetDetent.Fixed -> detent.height.value * fixedScale
-            SheetDetent.WrapContent -> wrapContentHeight
+    ): List<Float> {
+        val safeAvailable = if (availableHeight.isFinite()) {
+            availableHeight.coerceAtLeast(0f)
+        } else {
+            0f
         }
-        raw.coerceIn(0f, availableHeight.coerceAtLeast(0f))
+        val safeWrap = if (wrapContentHeight.isFinite()) wrapContentHeight else 0f
+        val safeScale = if (fixedScale.isFinite()) fixedScale.coerceAtLeast(0f) else 1f
+        return detents.map { detent ->
+            val raw = when (detent) {
+                is SheetDetent.Fraction -> detent.fraction * safeAvailable
+                is SheetDetent.Fixed -> detent.height.value * safeScale
+                SheetDetent.WrapContent -> safeWrap
+            }
+            if (raw.isFinite()) raw.coerceIn(0f, safeAvailable) else 0f
+        }
     }
 
     /** 0 at the lowest resolved detent, 1 at the highest; 0 when all
      *  detents resolve to the same height. */
     fun progress(height: Float, resolved: List<Float>): Float {
+        if (resolved.isEmpty() || !height.isFinite()) return 0f
         val low = resolved.min()
         val high = resolved.max()
-        if (high <= low) return 0f
+        if (!low.isFinite() || !high.isFinite() || high <= low) return 0f
         return ((height - low) / (high - low)).coerceIn(0f, 1f)
     }
 
@@ -248,7 +260,9 @@ internal object DetentMath {
      *  [height]. Below the lowest detent this is (lowest, 0); at/above
      *  the highest it is (highest, 1) when there are several detents. */
     fun segment(height: Float, resolved: List<Float>): Pair<Int, Float> {
+        if (resolved.isEmpty()) return 0 to 0f
         val sorted = resolved.indices.sortedBy { resolved[it] }
+        if (!height.isFinite()) return sorted.first() to 0f
         if (sorted.size == 1) return sorted[0] to 0f
         if (height <= resolved[sorted.first()]) return sorted.first() to 0f
         if (height >= resolved[sorted.last()]) return sorted[sorted.lastIndex - 1] to 1f
@@ -289,25 +303,26 @@ internal object DetentMath {
         dismissFlingVelocity: Float = flingVelocity,
         dismissFlingMinDistance: Float = 0f,
     ): DetentSnap {
+        if (resolved.isEmpty()) return DetentSnap.ToDetent(0)
+        val safeHeight = if (height.isFinite()) height else 0f
+        val safeVelocity = if (heightVelocity.isFinite()) heightVelocity else 0f
         val lowest = resolved.min()
-        if (height < lowest - dismissDistance) return DetentSnap.Dismiss
-        if (height < lowest - dismissFlingMinDistance &&
-            heightVelocity < -dismissFlingVelocity
+        if (safeHeight < lowest - dismissDistance) return DetentSnap.Dismiss
+        if (safeHeight < lowest - dismissFlingMinDistance &&
+            safeVelocity < -dismissFlingVelocity
         ) {
             return DetentSnap.Dismiss
         }
-        if (abs(heightVelocity) > flingVelocity) {
+        if (abs(safeVelocity) > flingVelocity) {
             val sorted = resolved.indices.sortedBy { resolved[it] }
-            val target = if (heightVelocity > 0f) {
-                // Growing: first detent strictly above the current height,
-                // or the highest when already at/above it.
-                sorted.firstOrNull { resolved[it] > height + EPSILON } ?: sorted.last()
+            val target = if (safeVelocity > 0f) {
+                sorted.firstOrNull { resolved[it] > safeHeight + EPSILON } ?: sorted.last()
             } else {
-                sorted.lastOrNull { resolved[it] < height - EPSILON } ?: sorted.first()
+                sorted.lastOrNull { resolved[it] < safeHeight - EPSILON } ?: sorted.first()
             }
             return DetentSnap.ToDetent(target)
         }
-        return DetentSnap.ToDetent(nearestIndex(height, resolved))
+        return DetentSnap.ToDetent(nearestIndex(safeHeight, resolved))
     }
 
     private const val EPSILON = 1f
@@ -336,9 +351,11 @@ internal fun shouldDismissLegacyDrag(
     flingVelocity: Float,
     minFlingDistance: Float,
 ): Boolean {
+    if (!sheetHeight.isFinite() || sheetHeight <= 0f || !dragDistance.isFinite()) return false
+    val safeVelocity = if (velocity.isFinite()) velocity else 0f
     val distanceThreshold = minOf(sheetHeight * thresholdFraction, thresholdDistance)
     if (dragDistance > distanceThreshold) return true
-    return dragDistance > minFlingDistance && velocity > flingVelocity
+    return dragDistance > minFlingDistance && safeVelocity > flingVelocity
 }
 
 /** What back press does to the top sheet; see [SheetOptions.modal]. */
@@ -360,17 +377,21 @@ internal fun sheetBackAction(
     else -> SheetBackAction.Pop
 }
 
+/** Sanitizes a 0..1 progress float, mapping NaN/Infinity to 0. */
+internal fun sanitizeUnitProgress(progress: Float): Float =
+    if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+
 /** Scale factor applied to a modal sheet during a predictive-back swipe. */
 internal fun predictiveBackScale(progress: Float): Float =
-    1f - 0.06f * progress.coerceIn(0f, 1f)
+    1f - 0.06f * sanitizeUnitProgress(progress)
 
 /** Vertical translation (dp, positive downward) during a predictive-back swipe. */
 internal fun predictiveBackTranslationDp(progress: Float): Float =
-    28f * progress.coerceIn(0f, 1f)
+    28f * sanitizeUnitProgress(progress)
 
 /** Scrim alpha multiplier during a predictive-back swipe. */
 internal fun predictiveBackScrimFactor(progress: Float): Float =
-    1f - 0.35f * progress.coerceIn(0f, 1f)
+    1f - 0.35f * sanitizeUnitProgress(progress)
 
 /** Pure decision for whether a downward handle drag should dismiss the
  *  software keyboard first before moving/dismissing the sheet. */

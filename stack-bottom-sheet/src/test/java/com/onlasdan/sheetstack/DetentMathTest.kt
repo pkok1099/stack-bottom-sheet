@@ -357,4 +357,31 @@ class DetentMathTest {
             ),
         )
     }
+
+    @Test
+    fun nonFiniteProgressAndBoundsAreSanitized() {
+        assertEquals(1f, predictiveBackScale(Float.NaN), 0.001f)
+        assertEquals(0f, predictiveBackTranslationDp(Float.POSITIVE_INFINITY), 0.001f)
+        assertEquals(1f, predictiveBackScrimFactor(Float.NaN), 0.001f)
+        assertEquals(0f, morphContentAlpha(Float.NaN), 0.001f)
+
+        val target = Rect(left = 0f, top = 400f, right = 392f, bottom = 800f)
+        val badOrigin = Rect(left = Float.NaN, top = 0f, right = 10f, bottom = 10f)
+        assertEquals(target, morphRect(badOrigin, target, 0.5f))
+
+        assertEquals(listOf(0f), DetentMath.resolve(listOf(SheetDetent.Fraction(0.5f)), Float.NaN, 0f))
+        assertEquals(0f, DetentMath.progress(Float.NaN, listOf(100f, 200f)), 0.001f)
+        assertEquals(0 to 0f, DetentMath.segment(Float.NaN, emptyList()))
+        assertFalse(
+            shouldDismissLegacyDrag(
+                dragDistance = 100f,
+                sheetHeight = 0f,
+                velocity = Float.POSITIVE_INFINITY,
+                thresholdFraction = 0.25f,
+                thresholdDistance = 96f,
+                flingVelocity = 700f,
+                minFlingDistance = 32f,
+            ),
+        )
+    }
 }

@@ -351,4 +351,59 @@ class SheetStackStateTest {
         assertTrue(state.pop())
         assertNull(outcome)
     }
+
+    @Test
+    fun configAndDetentRejectNonFiniteValues() {
+        val cases = listOf<() -> Unit>(
+            { SheetConfig(openStiffness = Float.POSITIVE_INFINITY) },
+            { SheetConfig(dampingRatio = Float.POSITIVE_INFINITY) },
+            { SheetConfig(dismissThreshold = androidx.compose.ui.unit.Dp.Infinity) },
+            { SheetConfig(morphOriginCornerRadius = androidx.compose.ui.unit.Dp.Infinity) },
+            { SheetConfig(morphCornerRadius = androidx.compose.ui.unit.Dp(-2f)) },
+            { SheetDetent.Fixed(androidx.compose.ui.unit.Dp.Infinity) },
+        )
+        cases.forEach { block ->
+            var threw = false
+            try {
+                block()
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue(threw)
+        }
+    }
+
+    @Test
+    fun replaceTopRespectsConfirmDismissVeto() {
+        val state = SheetStackState()
+        val first = state.push(confirmDismiss = { false }) {}
+        val result = state.replaceTop {}
+        assertSame(first, result)
+        assertEquals(1, state.depth)
+        assertFalse(first.isDismissing)
+    }
+
+    @Test
+    fun updateOptionsIgnoredWhenDismissing() {
+        val state = SheetStackState()
+        val entry = state.push(options = SheetOptions.WrapContent) {}
+        assertTrue(state.dismiss(entry))
+        entry.updateOptions(SheetOptions.fullScreen())
+        assertEquals(SheetOptions.WrapContent, entry.options)
+    }
+
+    @Test
+    fun dismissGuardsAgainstReentrantMutation() {
+        val state = SheetStackState()
+        lateinit var entry: SheetEntry
+        entry = state.push(
+            confirmDismiss = {
+                state.forceDismiss(entry)
+                true
+            },
+        ) {}
+        assertFalse(state.dismiss(entry))
+        assertTrue(entry.isDismissing)
+        assertEquals(0, state.depth)
+    }
 }

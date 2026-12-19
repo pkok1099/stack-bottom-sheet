@@ -224,6 +224,9 @@ internal fun StackBottomSheetImpl(
     val currentOnDetentChanged by rememberUpdatedState(onDetentChanged)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentConfig by rememberUpdatedState(config)
+    val currentOptions by rememberUpdatedState(options)
+    val currentMorphOrigin by rememberUpdatedState(morphOrigin)
     val inspection = LocalInspectionMode.current
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -298,7 +301,9 @@ internal fun StackBottomSheetImpl(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val hostWidthPx = constraints.maxWidth
         val hostHeightPx = constraints.maxHeight
-        val imePx = if (config.applyImePadding) WindowInsets.ime.getBottom(density) else 0
+        val rawImePx = WindowInsets.ime.getBottom(density)
+        val imePx = if (config.applyImePadding) rawImePx else 0
+        val currentRawImePx by rememberUpdatedState(rawImePx)
         val navBarPx = if (config.applyNavigationBarsPadding) {
             WindowInsets.navigationBars.getBottom(density)
         } else {
@@ -445,8 +450,8 @@ internal fun StackBottomSheetImpl(
                 DetentSnap.Dismiss -> {
                     if (allowDismiss && currentCanDismiss()) {
                         releaseHeightVelocity = heightVelocityPx
-                        if (morphOrigin == null) {
-                            animateHeight(0f, heightVelocityPx, config.closeStiffness)
+                        if (currentMorphOrigin == null) {
+                            animateHeight(0f, heightVelocityPx, currentConfig.closeStiffness)
                         }
                         currentOnDismiss()
                     } else {
@@ -532,8 +537,10 @@ internal fun StackBottomSheetImpl(
                     )
                     releaseVelocity = null
                 }
-                rendered = false
-                currentOnDismissed?.invoke()
+                if (!visible) {
+                    rendered = false
+                    currentOnDismissed?.invoke()
+                }
             }
         }
         // Programmatic detent changes (SheetEntry.animateToDetent,
@@ -557,6 +564,11 @@ internal fun StackBottomSheetImpl(
             if (flexible && !prevFlexible && sheetHeightPx > 0) {
                 currentHeightPx = sheetHeightPx.toFloat()
                 heightInitialized = true
+            } else if (!flexible && prevFlexible) {
+                heightJob?.cancel()
+                heightInitialized = false
+                currentHeightPx = 0f
+                nestedDragging = false
             }
             prevFlexible = flexible
             if (settledDetentIndex !in options.detents.indices) {
@@ -564,7 +576,7 @@ internal fun StackBottomSheetImpl(
             }
         }
         // Auto-expand to the highest detent when the IME opens.
-        val imeVisible = imePx > 0
+        val imeVisible = rawImePx > 0
         LaunchedEffect(imeVisible, flexible, options.autoExpandOnIme) {
             if (options.autoExpandOnIme && flexible && visible && heightInitialized &&
                 imeVisible && !prevImeVisible
@@ -606,7 +618,7 @@ internal fun StackBottomSheetImpl(
 
         // Scrim openness: legacy offset progress; flexible height up to
         // the lowest detent (full once settled anywhere); morph growth.
-        val backProgress = predictiveBackProgress.coerceIn(0f, 1f)
+        val backProgress = sanitizeUnitProgress(predictiveBackProgress)
         val collapsingOnBack = flexible &&
             displayHeightPx > initialHeightPx + density.density &&
             backProgress > 0f
@@ -649,7 +661,7 @@ internal fun StackBottomSheetImpl(
                                 } else {
                                     null
                                 },
-                            ) { if (config.closeOnScrimTap) onDismiss() }
+                            ) { if (config.closeOnScrimTap && currentCanDismiss()) currentOnDismiss() }
                         } else {
                             // A modal sheet that is already dismissing still
                             // shows its scrim while the close spring runs; keep
@@ -669,7 +681,7 @@ internal fun StackBottomSheetImpl(
         // the opt-in the body never moves the sheet.
         val nestedConnection = remember(
             options.nestedScroll, flexible, interactive, morphActive,
-            resolvedPx, config, lowestPx,
+            resolvedPx, config, lowestPx, density,
         ) {
             if (!options.nestedScroll || !flexible || !interactive || morphActive) {
                 null
@@ -819,8 +831,8 @@ internal fun StackBottomSheetImpl(
                                     morphRect.top.roundToInt(),
                                 )
                             }
-                            .width(with(density) { morphRect.width.toDp() })
-                            .height(with(density) { morphRect.height.toDp() })
+                            .width(with(density) { morphRect.width.coerceAtLeast(0f).toDp() })
+                            .height(with(density) { morphRect.height.coerceAtLeast(0f).toDp() })
                     } else {
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -963,8 +975,12 @@ internal fun StackBottomSheetImpl(
                                     .semantics {
                                         role = Role.Button
                                         onClick(config.handleContentDescription) {
-                                            onDismiss()
-                                            true
+                                            if (currentCanDismiss()) {
+                                                currentOnDismiss()
+                                                true
+                                            } else {
+                                                false
+                                            }
                                         }
                                     }
                                     // Strict tap: only a near-motionless
@@ -1018,7 +1034,8 @@ internal fun StackBottomSheetImpl(
                                                     }
                                                 }
                                                 if (!cancelled &&
-                                                    maxMove <= tapSlopPx
+                                                    maxMove <= tapSlopPx &&
+                                                    currentCanDismiss()
                                                 ) {
                                                     currentOnDismiss()
                                                 }
@@ -1058,8 +1075,8 @@ internal fun StackBottomSheetImpl(
                                 onVerticalDrag = { change, amount ->
                                     change.consume()
                                     if (shouldHideImeBeforeDrag(
-                                            hideImeOnDragDown = options.hideImeOnDragDown,
-                                            imeVisible = imePx > 0,
+                                            hideImeOnDragDown = currentOptions.hideImeOnDragDown,
+                                            imeVisible = currentRawImePx > 0,
                                             alreadyHidThisDrag = imeHiddenThisDrag,
                                             downwardDragPx = cumulativeDragPx + amount,
                                             thresholdPx = 16.dp.toPx(),
@@ -1116,13 +1133,12 @@ internal fun StackBottomSheetImpl(
                                     } else if (flexible) {
                                         // Tracker followed the height, so
                                         // its velocity is height velocity.
-                                        releaseHeightDrag(
-                                            velocityTracker.calculateVelocity().y,
-                                        )
+                                        val rawV = velocityTracker.calculateVelocity().y
+                                        releaseHeightDrag(if (rawV.isFinite()) rawV else 0f)
                                     } else {
                                         val height = sheetHeightPx.coerceAtLeast(1)
-                                        val velocityPx =
-                                            velocityTracker.calculateVelocity().y
+                                        val rawV = velocityTracker.calculateVelocity().y
+                                        val velocityPx = if (rawV.isFinite()) rawV else 0f
                                         val velocity = velocityPx / height
                                         if (shouldDismissLegacyDrag(
                                                 dragDistance = dragPx,
@@ -1148,7 +1164,7 @@ internal fun StackBottomSheetImpl(
                                             // sheet reverses into its
                                             // origin instead.
                                             releaseVelocity = velocity
-                                            if (morphOrigin == null) {
+                                            if (currentMorphOrigin == null) {
                                                 scope.launch {
                                                     fraction.animateTo(
                                                         1f, closeSpring,
@@ -1179,17 +1195,20 @@ internal fun StackBottomSheetImpl(
                                 },
                                 onDragCancel = {
                                     dragging = false
+                                    imeHiddenThisDrag = false
                                     currentOnDragEnd?.invoke()
                                     if (flexible) {
+                                        val rawV = velocityTracker.calculateVelocity().y
                                         releaseHeightDrag(
-                                            velocityTracker.calculateVelocity().y,
+                                            if (rawV.isFinite()) rawV else 0f,
                                             allowDismiss = false,
                                         )
                                     } else {
                                         dragPx = 0f
                                         val height = sheetHeightPx.coerceAtLeast(1)
-                                        val velocity =
-                                            velocityTracker.calculateVelocity().y / height
+                                        val rawV = velocityTracker.calculateVelocity().y
+                                        val safeV = if (rawV.isFinite()) rawV else 0f
+                                        val velocity = safeV / height
                                         scope.launch {
                                             fraction.animateTo(
                                                 0f, openSpring,

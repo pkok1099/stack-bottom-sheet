@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 
@@ -75,6 +76,7 @@ class SheetEntry internal constructor(
      * into the new options' range automatically.
      */
     fun updateOptions(newOptions: SheetOptions) {
+        if (isDismissing) return
         options = newOptions
         if (detentRequestIndex !in newOptions.detents.indices) {
             detentRequestIndex = newOptions.initialDetentIndex
@@ -106,7 +108,8 @@ class SheetEntry internal constructor(
     /** Index of the detent nearest the current height (the initial
      *  detent before first layout). */
     val currentDetentIndex: Int
-        get() = heightState?.nearestDetentIndex ?: options.initialDetentIndex
+        get() = (heightState?.nearestDetentIndex ?: options.initialDetentIndex)
+            .coerceIn(options.detents.indices)
 
     /** Monotonic counter + target detent of the latest
      *  [animateToDetent] request; consumed by the host. */
@@ -262,7 +265,8 @@ class SheetStackState {
         content: @Composable ColumnScope.(SheetHeightState) -> Unit,
     ): SheetEntry {
         topEntry?.let { current ->
-            if (force) forceDismiss(current) else dismiss(current)
+            val dismissed = if (force) forceDismiss(current) else dismiss(current)
+            if (!dismissed) return current
         }
         return push(
             animateIn = animateIn,
@@ -292,9 +296,9 @@ class SheetStackState {
         val targetIndex = mutableEntries.indexOfFirst { it === entry && !it.isDismissing }
         if (targetIndex < 0) return 0
         var count = 0
-        for (i in mutableEntries.lastIndex downTo targetIndex + 1) {
-            val candidate = mutableEntries[i]
-            if (candidate.isDismissing) continue
+        val above = mutableEntries.subList(targetIndex + 1, mutableEntries.size).asReversed().toList()
+        for (candidate in above) {
+            if (candidate.isDismissing || candidate !in mutableEntries) continue
             val ok = if (force) forceDismiss(candidate) else dismiss(candidate)
             if (ok) count++ else break
         }
@@ -329,15 +333,13 @@ class SheetStackState {
         popUntil(force = force) { it.key == key }
 
     /**
-     * Dismisses [entry] wherever it sits in the stack. Sheets above it
-     * stay open. Returns false when the entry is not in this stack, is
-     * already dismissing, or [SheetEntry.confirmDismiss] returns false.
-     */
-    /**
      * Pushes a sheet and suspends until the sheet calls `complete(value)`.
      * Returns `null` if the sheet is dismissed (scrim, handle, back press,
      * [pop], [dismiss], [dismissAll]) before completing, or if the caller's
      * coroutine is cancelled (in which case the sheet is also dismissed).
+     *
+     * Must be called and cancelled on the main thread (matching
+     * [SheetStackState]'s main-thread contract).
      */
     suspend fun <T> pushForResult(
         animateIn: Boolean = true,
@@ -350,11 +352,10 @@ class SheetStackState {
         onDragEnd: (() -> Unit)? = null,
         content: @Composable ColumnScope.(height: SheetHeightState, complete: (T) -> Unit) -> Unit,
     ): T? = suspendCancellableCoroutine { cont ->
-        var resolved = false
+        val resolved = AtomicBoolean(false)
         lateinit var entry: SheetEntry
         val complete: (T) -> Unit = { result ->
-            if (!resolved) {
-                resolved = true
+            if (resolved.compareAndSet(false, true)) {
                 forceDismiss(entry)
                 if (cont.isActive) cont.resume(result)
             }
@@ -372,26 +373,31 @@ class SheetStackState {
             content(height, complete)
         }
         entry.onResultDismissed = {
-            if (!resolved) {
-                resolved = true
+            if (resolved.compareAndSet(false, true)) {
                 if (cont.isActive) cont.resume(null)
             }
         }
         cont.invokeOnCancellation {
-            if (!resolved) {
-                resolved = true
+            if (resolved.compareAndSet(false, true)) {
                 forceDismiss(entry)
             }
         }
     }
 
+    /**
+     * Dismisses [entry] wherever it sits in the stack. Sheets above it
+     * stay open. Returns false when the entry is not in this stack, is
+     * already dismissing, or [SheetEntry.confirmDismiss] returns false.
+     */
     fun dismiss(entry: SheetEntry): Boolean {
         if (entry.isDismissing || entry !in mutableEntries) return false
         if (entry.confirmDismiss?.invoke() == false) return false
+        if (entry.isDismissing || entry !in mutableEntries) return false
         entry.isDismissing = true
         entry.predictiveBackProgress = 0f
-        entry.onResultDismissed?.invoke()
+        val callback = entry.onResultDismissed
         entry.onResultDismissed = null
+        callback?.invoke()
         return true
     }
 
@@ -403,16 +409,18 @@ class SheetStackState {
         if (entry.isDismissing || entry !in mutableEntries) return false
         entry.isDismissing = true
         entry.predictiveBackProgress = 0f
-        entry.onResultDismissed?.invoke()
+        val callback = entry.onResultDismissed
         entry.onResultDismissed = null
+        callback?.invoke()
         return true
     }
 
-    /** Dismisses every open sheet; each plays its close spring. */
+    /** Dismisses every open sheet top-to-bottom; each plays its close spring. */
     fun dismissAll(force: Boolean = false) {
-        mutableEntries.forEach {
-            if (!it.isDismissing) {
-                if (force) forceDismiss(it) else dismiss(it)
+        val snapshot = mutableEntries.asReversed().toList()
+        for (entry in snapshot) {
+            if (!entry.isDismissing && entry in mutableEntries) {
+                if (force) forceDismiss(entry) else dismiss(entry)
             }
         }
     }

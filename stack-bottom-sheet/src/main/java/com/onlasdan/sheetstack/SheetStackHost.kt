@@ -74,9 +74,11 @@ fun SheetStackHost(
     }
     // An entry dismissed before the host ever composed it has no close
     // spring to play; remove it instead of leaving it in the stack forever.
-    val dismissingCount = entries.count { it.isDismissing }
-    LaunchedEffect(entries.size, dismissingCount) {
-        state.removeUnrenderedDismissingEntries()
+    val unrenderedDismissingCount = entries.count { it.isDismissing && !it.hasRendered }
+    LaunchedEffect(unrenderedDismissingCount) {
+        if (unrenderedDismissingCount > 0) {
+            state.removeUnrenderedDismissingEntries()
+        }
     }
     var hostOriginInRoot by remember { mutableStateOf(Offset.Zero) }
     Box(
@@ -167,7 +169,10 @@ fun SheetStackHost(
         }
         try {
             progress.collect { backEvent ->
-                entry.predictiveBackProgress = backEvent.progress.coerceIn(0f, 1f)
+                entry.predictiveBackProgress = sanitizeUnitProgress(backEvent.progress)
+            }
+            if (entry.isDismissing || state.topEntry !== entry) {
+                return@PredictiveBackHandler
             }
             when (
                 sheetBackAction(
@@ -179,7 +184,7 @@ fun SheetStackHost(
             ) {
                 SheetBackAction.CollapseToInitial ->
                     entry.animateToDetent(entry.options.initialDetentIndex)
-                SheetBackAction.Pop -> state.pop()
+                SheetBackAction.Pop -> state.dismiss(entry)
                 SheetBackAction.Ignore -> Unit
             }
         } catch (_: CancellationException) {

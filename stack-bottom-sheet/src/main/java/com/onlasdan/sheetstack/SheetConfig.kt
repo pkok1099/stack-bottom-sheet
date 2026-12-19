@@ -155,30 +155,70 @@ data class SheetConfig(
     val morphCornerRadius: Dp = 24.dp,
 ) {
     init {
-        require(openStiffness > 0f) { "openStiffness must be positive" }
-        require(closeStiffness > 0f) { "closeStiffness must be positive" }
-        require(peekStiffness > 0f) { "peekStiffness must be positive" }
-        require(dampingRatio > 0f) { "dampingRatio must be positive" }
+        require(openStiffness.isFinite() && openStiffness > 0f) {
+            "openStiffness must be positive and finite"
+        }
+        require(closeStiffness.isFinite() && closeStiffness > 0f) {
+            "closeStiffness must be positive and finite"
+        }
+        require(peekStiffness.isFinite() && peekStiffness > 0f) {
+            "peekStiffness must be positive and finite"
+        }
+        require(dampingRatio.isFinite() && dampingRatio > 0f) {
+            "dampingRatio must be positive and finite"
+        }
         require(dismissThresholdFraction in 0f..1f) {
             "dismissThresholdFraction must be within 0..1"
         }
-        require(dismissThreshold >= 0.dp) { "dismissThreshold must not be negative" }
-        require(flingVelocityThreshold >= 0.dp) { "flingVelocityThreshold must not be negative" }
-        require(minFlingDismissDistance >= 0.dp) { "minFlingDismissDistance must not be negative" }
-        require(detentFlingVelocityThreshold >= 0.dp) {
-            "detentFlingVelocityThreshold must not be negative"
+        require(dismissThreshold >= 0.dp && dismissThreshold.value.isFinite()) {
+            "dismissThreshold must be non-negative and finite"
         }
-        require(borderWidth >= 0.dp) { "borderWidth must not be negative" }
-        require(shadowElevation >= 0.dp) { "shadowElevation must not be negative" }
-        require(handleHeight >= 0.dp) { "handleHeight must not be negative" }
-        require(handleWidth >= 0.dp) { "handleWidth must not be negative" }
-        require(handleThickness >= 0.dp) { "handleThickness must not be negative" }
-        require(horizontalPadding >= 0.dp) { "horizontalPadding must not be negative" }
-        require(bottomPadding >= 0.dp) { "bottomPadding must not be negative" }
-        require(maxWidth == Dp.Unspecified || maxWidth > 0.dp) {
-            "maxWidth must be positive or Dp.Unspecified"
+        require(flingVelocityThreshold >= 0.dp && flingVelocityThreshold.value.isFinite()) {
+            "flingVelocityThreshold must be non-negative and finite"
         }
-        require(peekOffsetPerLevel >= 0.dp) { "peekOffsetPerLevel must not be negative" }
-        require(peekInsetPerLevel >= 0.dp) { "peekInsetPerLevel must not be negative" }
+        require(minFlingDismissDistance >= 0.dp && minFlingDismissDistance.value.isFinite()) {
+            "minFlingDismissDistance must be non-negative and finite"
+        }
+        require(
+            detentFlingVelocityThreshold >= 0.dp && detentFlingVelocityThreshold.value.isFinite(),
+        ) {
+            "detentFlingVelocityThreshold must be non-negative and finite"
+        }
+        require(borderWidth >= 0.dp && borderWidth.value.isFinite()) {
+            "borderWidth must be non-negative and finite"
+        }
+        require(shadowElevation >= 0.dp && shadowElevation.value.isFinite()) {
+            "shadowElevation must be non-negative and finite"
+        }
+        require(handleHeight >= 0.dp && handleHeight.value.isFinite()) {
+            "handleHeight must be non-negative and finite"
+        }
+        require(handleWidth >= 0.dp && handleWidth.value.isFinite()) {
+            "handleWidth must be non-negative and finite"
+        }
+        require(handleThickness >= 0.dp && handleThickness.value.isFinite()) {
+            "handleThickness must be non-negative and finite"
+        }
+        require(horizontalPadding >= 0.dp && horizontalPadding.value.isFinite()) {
+            "horizontalPadding must be non-negative and finite"
+        }
+        require(bottomPadding >= 0.dp && bottomPadding.value.isFinite()) {
+            "bottomPadding must be non-negative and finite"
+        }
+        require(maxWidth == Dp.Unspecified || (maxWidth > 0.dp && maxWidth.value.isFinite())) {
+            "maxWidth must be positive and finite, or Dp.Unspecified"
+        }
+        require(peekOffsetPerLevel >= 0.dp && peekOffsetPerLevel.value.isFinite()) {
+            "peekOffsetPerLevel must be non-negative and finite"
+        }
+        require(peekInsetPerLevel >= 0.dp && peekInsetPerLevel.value.isFinite()) {
+            "peekInsetPerLevel must be non-negative and finite"
+        }
+        require(morphOriginCornerRadius >= 0.dp && morphOriginCornerRadius.value.isFinite()) {
+            "morphOriginCornerRadius must be non-negative and finite"
+        }
+        require(morphCornerRadius >= 0.dp && morphCornerRadius.value.isFinite()) {
+            "morphCornerRadius must be non-negative and finite"
+        }
     }
 }

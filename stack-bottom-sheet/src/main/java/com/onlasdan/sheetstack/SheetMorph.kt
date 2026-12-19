@@ -49,8 +49,11 @@ fun Modifier.captureSheetMorphOrigin(
 /** Interpolated morph bounds: [origin] at progress 0, [target] at 1.
  *  Pure, for unit tests. */
 internal fun morphRect(origin: Rect, target: Rect, progress: Float): Rect {
-    val p = progress.coerceIn(0f, 1f)
+    val p = sanitizeUnitProgress(progress)
     fun lerp(a: Float, b: Float): Float = a + (b - a) * p
+    val allFinite = origin.left.isFinite() && origin.top.isFinite() &&
+        origin.right.isFinite() && origin.bottom.isFinite()
+    if (!allFinite) return target
     return Rect(
         left = lerp(origin.left, target.left),
         top = lerp(origin.top, target.top),
@@ -63,4 +66,4 @@ internal fun morphRect(origin: Rect, target: Rect, progress: Float): Rect {
  *  the growth so the origin element appears to become the sheet rather
  *  than being covered by fully-formed content at pill size. */
 internal fun morphContentAlpha(progress: Float): Float =
-    (progress.coerceIn(0f, 1f) / 0.6f).coerceIn(0f, 1f)
+    (sanitizeUnitProgress(progress) / 0.6f).coerceIn(0f, 1f)
