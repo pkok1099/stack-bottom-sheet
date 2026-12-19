@@ -280,7 +280,7 @@ still needs the Android and Compose plugins available as usual.
 | `SheetStackState.dismiss(entry): Boolean` | Dismiss a specific entry |
 | `SheetStackState.dismissAll(force)` | Dismiss every open sheet |
 | `SheetStackState.forceDismiss(entry)` | Dismiss an entry bypassing `confirmDismiss` |
-| `SheetStackState.popTo(entry, force)` / `popToRoot(force)` | Dismiss sheets above a target or the bottommost sheet |
+| `SheetStackState.popTo(entry, force)` / `popToRoot(force)` / `popUntil(force) { ... }` | Dismiss sheets above a target, root, or predicate match |
 | `SheetStackState.replaceTop(...)` | Dismiss current top and push a replacement sheet |
 | `SheetStackState.depth` / `isEmpty` / `isTopModal` / `topEntry` / `entries` | Observe the stack (dismissing entries excluded from depth) |
 | `SheetEntry.id` / `isDismissing` / `options` | Stable identity; true while the close spring plays |
@@ -288,7 +288,7 @@ still needs the Android and Compose plugins available as usual.
 | `SheetEntry.animateToDetent(index)` | Spring to a detent programmatically |
 | `SheetEntry.morphOrigin` | Writable morph origin (keep the rect fresh) |
 | `SheetOptions(detents, initialDetentIndex, modal, nestedScroll)` | Per-sheet behaviour |
-| `SheetOptions.segmented(0.3f, 0.6f, 0.92f, ...)` | Fraction-detent shorthand |
+| `SheetOptions.segmented(...)` / `fixed(dp)` / `fullScreen()` / `halfAndFull()` | Common detent presets |
 | `SheetDetent.Fraction` / `Fixed` / `WrapContent` | Detent kinds |
 | `SheetHeightState` + `lerp(...)` | Live height handed to content |
 | `SheetMorphOrigin` + `Modifier.captureSheetMorphOrigin { }` | Container-transform origin capture |

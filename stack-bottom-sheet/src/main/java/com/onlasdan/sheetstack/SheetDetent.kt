@@ -110,6 +110,41 @@ data class SheetOptions(
             modal = modal,
             nestedScroll = nestedScroll,
         )
+
+        /** Single fixed-height sheet coerced to the available height. */
+        fun fixed(
+            height: Dp,
+            modal: Boolean = true,
+            nestedScroll: Boolean = false,
+        ): SheetOptions = SheetOptions(
+            detents = listOf(SheetDetent.Fixed(height)),
+            initialDetentIndex = 0,
+            modal = modal,
+            nestedScroll = nestedScroll,
+        )
+
+        /** Full-height sheet (100% of available height above the keyboard). */
+        fun fullScreen(
+            modal: Boolean = true,
+            nestedScroll: Boolean = false,
+        ): SheetOptions = SheetOptions(
+            detents = listOf(SheetDetent.Fraction(1f)),
+            initialDetentIndex = 0,
+            modal = modal,
+            nestedScroll = nestedScroll,
+        )
+
+        /** Common two-detent sheet at 50% and 92% of available height. */
+        fun halfAndFull(
+            initialExpanded: Boolean = false,
+            modal: Boolean = true,
+            nestedScroll: Boolean = false,
+        ): SheetOptions = SheetOptions(
+            detents = listOf(SheetDetent.Fraction(0.5f), SheetDetent.Fraction(0.92f)),
+            initialDetentIndex = if (initialExpanded) 1 else 0,
+            modal = modal,
+            nestedScroll = nestedScroll,
+        )
     }
 }
 

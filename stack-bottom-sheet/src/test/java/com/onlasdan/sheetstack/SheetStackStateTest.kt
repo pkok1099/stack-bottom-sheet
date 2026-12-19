@@ -239,4 +239,45 @@ class SheetStackStateTest {
         assertEquals(1, state.depth)
         assertSame(second, state.topEntry)
     }
+
+    @Test
+    fun popUntilStopsAtMatchingEntry() {
+        val state = SheetStackState()
+        val first = state.push {}
+        val middle = state.push(options = SheetOptions.fullScreen()) {}
+        val top = state.push {}
+        assertEquals(0, state.popUntil { false })
+        assertEquals(1, state.popUntil { it.options == SheetOptions.fullScreen() })
+        assertTrue(top.isDismissing)
+        assertFalse(middle.isDismissing)
+        assertFalse(first.isDismissing)
+        assertSame(middle, state.topEntry)
+    }
+
+    @Test
+    fun configRejectsNegativeDimensions() {
+        val neg = androidx.compose.ui.unit.Dp(-1f)
+        val cases = listOf<() -> Unit>(
+            { SheetConfig(dismissThreshold = neg) },
+            { SheetConfig(flingVelocityThreshold = neg) },
+            { SheetConfig(minFlingDismissDistance = neg) },
+            { SheetConfig(detentFlingVelocityThreshold = neg) },
+            { SheetConfig(borderWidth = neg) },
+            { SheetConfig(shadowElevation = neg) },
+            { SheetConfig(handleHeight = neg) },
+            { SheetConfig(handleWidth = neg) },
+            { SheetConfig(handleThickness = neg) },
+            { SheetConfig(horizontalPadding = neg) },
+            { SheetConfig(bottomPadding = neg) },
+        )
+        cases.forEach { block ->
+            var threw = false
+            try {
+                block()
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue(threw)
+        }
+    }
 }

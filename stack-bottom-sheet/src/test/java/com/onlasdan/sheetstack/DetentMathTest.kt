@@ -291,4 +291,21 @@ class DetentMathTest {
         assertEquals(1f, predictiveBackScrimFactor(0f), 0.001f)
         assertEquals(0.65f, predictiveBackScrimFactor(1f), 0.001f)
     }
+
+    @Test
+    fun optionsConveniencePresets() {
+        val fixed = SheetOptions.fixed(420.dp, modal = false)
+        assertTrue(fixed.isFlexible)
+        assertFalse(fixed.modal)
+        assertEquals(listOf(SheetDetent.Fixed(420.dp)), fixed.detents)
+
+        val full = SheetOptions.fullScreen(nestedScroll = true)
+        assertTrue(full.isFlexible)
+        assertTrue(full.nestedScroll)
+        assertEquals(listOf(SheetDetent.Fraction(1f)), full.detents)
+
+        val half = SheetOptions.halfAndFull(initialExpanded = true)
+        assertEquals(listOf(SheetDetent.Fraction(0.5f), SheetDetent.Fraction(0.92f)), half.detents)
+        assertEquals(1, half.initialDetentIndex)
+    }
 }

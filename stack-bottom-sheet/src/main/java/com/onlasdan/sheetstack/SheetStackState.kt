@@ -252,6 +252,17 @@ class SheetStackState {
     }
 
     /**
+     * Dismisses open sheets from the top until [predicate] matches an open
+     * entry (which stays open). Returns the number of sheets dismissed. If
+     * no open entry matches, nothing is dismissed and 0 is returned.
+     */
+    fun popUntil(force: Boolean = false, predicate: (SheetEntry) -> Boolean): Int {
+        val target = mutableEntries.lastOrNull { !it.isDismissing && predicate(it) }
+            ?: return 0
+        return popTo(target, force = force)
+    }
+
+    /**
      * Dismisses [entry] wherever it sits in the stack. Sheets above it
      * stay open. Returns false when the entry is not in this stack, is
      * already dismissing, or [SheetEntry.confirmDismiss] returns false.
