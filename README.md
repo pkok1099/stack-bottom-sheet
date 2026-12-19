@@ -23,7 +23,7 @@ via JitPack once a release is tagged:
 ```kotlin
 repositories { maven("https://jitpack.io") }
 dependencies {
-    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.3.0")
+    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.3.1")
 }
 ```
 
@@ -36,10 +36,10 @@ dependencies {
 
 ```kotlin
 // Material3 apps only, in addition to the core:
-implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.3.0")
+implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.3.1")
 ```
 
-Package: `com.onlasdan.sheetstack` · Version: `0.3.0` · minSdk 34 ·
+Package: `com.onlasdan.sheetstack` · Version: `0.3.1` · minSdk 34 ·
 compileSdk 37
 
 ## Usage
@@ -262,7 +262,7 @@ includeBuild("../path/to/stack-bottom-sheet") {
 }
 
 // app/build.gradle.kts
-dependencies { implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:0.1.0") }
+dependencies { implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.3.1") }
 ```
 
 The module carries its own `settings.gradle.kts` (plugin versions,
@@ -283,7 +283,7 @@ still needs the Android and Compose plugins available as usual.
 | `SheetStackState.pushIfAbsent(key, ...)` | Push only when no open sheet already has `key` |
 | `suspend fun SheetStackState.pushForResult<T>(...)` | Push a sheet and suspend for a typed result (or `null` on dismiss) |
 | `SheetStackState.popTo(entry, force)` / `popToRoot(force)` / `popToKey(key, force)` / `popUntil(force) { ... }` | Dismiss sheets above a target, root, key, or predicate match |
-| `SheetStackState.replaceTop(...)` | Dismiss current top and push a replacement sheet |
+| `SheetStackState.replaceTop(...)` | Dismiss current top and push a replacement sheet (if `force = false` and `confirmDismiss` returns `false`, returns the current entry without pushing) |
 | `SheetStackState.depth` / `isEmpty` / `isTopModal` / `topEntry` / `entries` | Observe the stack (dismissing entries excluded from depth) |
 | `SheetEntry.id` / `isDismissing` / `options` | Stable identity; true while the close spring plays |
 | `SheetEntry.heightState` / `currentDetentIndex` | Live height / nearest detent |
