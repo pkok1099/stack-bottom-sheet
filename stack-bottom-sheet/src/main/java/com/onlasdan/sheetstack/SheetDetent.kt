@@ -249,7 +249,7 @@ internal object DetentMath {
     ): DetentSnap {
         val lowest = resolved.min()
         if (height < lowest - dismissDistance) return DetentSnap.Dismiss
-        if (height <= lowest - dismissFlingMinDistance &&
+        if (height < lowest - dismissFlingMinDistance &&
             heightVelocity < -dismissFlingVelocity
         ) {
             return DetentSnap.Dismiss

@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,11 +72,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * A single bottom sheet. For stacking, prefer [SheetStackHost] with a
@@ -199,6 +200,8 @@ internal fun StackBottomSheetImpl(
     content: @Composable ColumnScope.(SheetHeightState) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnDismissed by rememberUpdatedState(onDismissed)
     val inspection = LocalInspectionMode.current
     val density = LocalDensity.current
     val flexible = options.isFlexible
@@ -226,6 +229,7 @@ internal fun StackBottomSheetImpl(
     var settledDetentIndex by remember { mutableIntStateOf(options.initialDetentIndex) }
     var heightJob by remember { mutableStateOf<Job?>(null) }
     var dragging by remember { mutableStateOf(false) }
+    var nestedDragging by remember { mutableStateOf(false) }
     // Morph: 0 = origin element rect, 1 = sheet rect.
     val morph = remember {
         Animatable(
@@ -292,37 +296,41 @@ internal fun StackBottomSheetImpl(
 
         // First layout of a flexible sheet: settle at the initial detent
         // (snapshot/restored/morph), or at zero to spring up (animateIn).
-        // Done synchronously so a settled sheet never flashes at height 0.
-        if (flexible && !heightInitialized && availablePx > 0) {
-            currentHeightPx = if (visible && (!animateIn || inspection || morphOrigin != null)) {
+        // Computed purely during composition so a settled sheet never
+        // flashes at height 0, then committed inside SideEffect.
+        val needsInitialSeed = flexible && !heightInitialized && availablePx > 0
+        val seededHeightPx = if (needsInitialSeed) {
+            if (visible && (!animateIn || inspection || morphOrigin != null)) {
                 initialHeightPx
             } else {
                 0f
             }
-            heightInitialized = true
+        } else {
+            currentHeightPx
         }
 
         val morphProgress = morph.value.coerceIn(0f, 1f)
         val morphActive = morphOrigin != null && morphProgress < 0.999f
         val legacyProgress = fraction.value.coerceIn(0f, 1f)
 
+        val displayHeightPx = if (needsInitialSeed) seededHeightPx else currentHeightPx
         val heightState = if (flexible) {
             val (lowerIndex, segmentProgress) =
-                DetentMath.segment(currentHeightPx, resolvedPx)
+                DetentMath.segment(displayHeightPx, resolvedPx)
             SheetHeightState(
-                currentHeight = with(density) { currentHeightPx.toDp() },
+                currentHeight = with(density) { displayHeightPx.toDp() },
                 availableHeight = with(density) { availablePx.toDp() },
                 fraction = if (availablePx > 0) {
-                    (currentHeightPx / availablePx).coerceIn(0f, 1f)
+                    (displayHeightPx / availablePx).coerceIn(0f, 1f)
                 } else {
                     0f
                 },
-                progress = DetentMath.progress(currentHeightPx, resolvedPx),
+                progress = DetentMath.progress(displayHeightPx, resolvedPx),
                 lowerDetentIndex = lowerIndex,
                 segmentProgress = segmentProgress,
-                nearestDetentIndex = DetentMath.nearestIndex(currentHeightPx, resolvedPx),
+                nearestDetentIndex = DetentMath.nearestIndex(displayHeightPx, resolvedPx),
                 detentHeights = resolvedPx.map { with(density) { it.toDp() } },
-                isExpandedAboveInitial = currentHeightPx > initialHeightPx + density.density,
+                isExpandedAboveInitial = displayHeightPx > initialHeightPx + density.density,
             )
         } else {
             SheetHeightState(
@@ -342,7 +350,11 @@ internal fun StackBottomSheetImpl(
             )
         }
         SideEffect {
-            if (rendered && (!flexible || heightInitialized)) {
+            if (needsInitialSeed) {
+                currentHeightPx = seededHeightPx
+                heightInitialized = true
+            }
+            if (rendered && (!flexible || heightInitialized || needsInitialSeed)) {
                 onHeightStateChanged?.invoke(heightState)
             }
         }
@@ -404,7 +416,7 @@ internal fun StackBottomSheetImpl(
                         if (morphOrigin == null) {
                             animateHeight(0f, heightVelocityPx, config.closeStiffness)
                         }
-                        onDismiss()
+                        currentOnDismiss()
                     } else {
                         val lowestIndex = resolvedPx.indexOf(lowestPx)
                         settledDetentIndex = lowestIndex
@@ -469,7 +481,11 @@ internal fun StackBottomSheetImpl(
                 } else if (flexible) {
                     animateHeight(
                         0f,
-                        releaseHeightVelocity ?: heightAnim.velocity,
+                        if (heightAnim.isRunning) {
+                            heightAnim.velocity
+                        } else {
+                            releaseHeightVelocity ?: heightAnim.velocity
+                        },
                         config.closeStiffness,
                     ).join()
                     releaseHeightVelocity = null
@@ -485,7 +501,7 @@ internal fun StackBottomSheetImpl(
                     releaseVelocity = null
                 }
                 rendered = false
-                onDismissed?.invoke()
+                currentOnDismissed?.invoke()
             }
         }
         // Programmatic detent changes (SheetEntry.animateToDetent,
@@ -503,7 +519,8 @@ internal fun StackBottomSheetImpl(
         // Available height / wrap measurement changed (rotation, IME,
         // content growth): a settled sheet follows its detent.
         LaunchedEffect(resolvedPx, morphActive) {
-            if (flexible && visible && heightInitialized && !dragging &&
+            val isDragging = dragging || (options.nestedScroll && nestedDragging)
+            if (flexible && visible && heightInitialized && !isDragging &&
                 heightJob?.isActive != true && !morphActive
             ) {
                 val target = resolvedPx[settledDetentIndex]
@@ -525,7 +542,7 @@ internal fun StackBottomSheetImpl(
         val openProgress = when {
             morphOrigin != null -> morphProgress
             flexible -> if (lowestPx > 0f) {
-                (currentHeightPx / lowestPx).coerceIn(0f, 1f)
+                (displayHeightPx / lowestPx).coerceIn(0f, 1f)
             } else {
                 1f
             }
@@ -588,6 +605,7 @@ internal fun StackBottomSheetImpl(
                         if (available.y < 0f) {
                             val room = highestPx - currentHeightPx
                             if (room > 0f) {
+                                nestedDragging = true
                                 heightJob?.cancel()
                                 val consumed = minOf(room, -available.y)
                                 currentHeightPx += consumed
@@ -617,6 +635,7 @@ internal fun StackBottomSheetImpl(
                                 available.y,
                             )
                             if (taken > 0f) {
+                                nestedDragging = true
                                 heightJob?.cancel()
                                 currentHeightPx -= taken
                                 return Offset(0f, taken)
@@ -626,6 +645,7 @@ internal fun StackBottomSheetImpl(
                     }
 
                     override suspend fun onPreFling(available: Velocity): Velocity {
+                        nestedDragging = false
                         // Sheet left between detents by the drag: it
                         // takes the fling and springs to a detent
                         // instead of the content scrolling away.
@@ -642,6 +662,7 @@ internal fun StackBottomSheetImpl(
                         consumed: Velocity,
                         available: Velocity,
                     ): Velocity {
+                        nestedDragging = false
                         // Leftover fling: content hit its top (collapse/
                         // dismiss) or its bottom (expand one detent).
                         val useful = (available.y > 0f && currentHeightPx > 0f) ||
@@ -658,7 +679,7 @@ internal fun StackBottomSheetImpl(
         }
 
         val sheetHeightForRect = if (flexible) {
-            currentHeightPx
+            displayHeightPx
         } else {
             sheetHeightPx.toFloat()
         }
@@ -709,13 +730,13 @@ internal fun StackBottomSheetImpl(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(horizontal = inset)
-                            .offset(y = -peek)
+                            .offset { IntOffset(0, (-peek).roundToPx()) }
                             .imePadding()
                             .then(
                                 if (flexible) {
                                     Modifier.height(
                                         with(density) {
-                                            currentHeightPx.coerceAtLeast(0f).toDp()
+                                            displayHeightPx.coerceAtLeast(0f).toDp()
                                         },
                                     )
                                 } else {
@@ -838,32 +859,40 @@ internal fun StackBottomSheetImpl(
                                         val tapSlopPx = 4.dp.toPx()
                                         awaitPointerEventScope {
                                             while (true) {
-                                                val down = awaitPointerEvent()
-                                                    .changes
-                                                    .firstOrNull { it.pressed }
-                                                    ?: continue
+                                                val downEvent = awaitPointerEvent()
+                                                val pressed = downEvent.changes
+                                                    .filter { it.pressed }
+                                                if (pressed.size != 1 || pressed[0].isConsumed) {
+                                                    continue
+                                                }
+                                                val down = pressed[0]
                                                 var maxMove = 0f
                                                 var released = false
                                                 var cancelled = false
                                                 while (!released) {
                                                     val event = awaitPointerEvent()
-                                                    if (event.type ==
-                                                        PointerEventType.Release
+                                                    if (event.changes.size > 1 ||
+                                                        event.type == PointerEventType.Exit
                                                     ) {
-                                                        // handled below
-                                                    } else if (event.changes.any {
-                                                            !it.pressed
-                                                        }
+                                                        cancelled = true
+                                                    } else if (event.type !=
+                                                        PointerEventType.Release &&
+                                                        event.changes.any { !it.pressed }
                                                     ) {
                                                         cancelled = true
                                                     }
                                                     for (change in event.changes) {
+                                                        if (change.isConsumed) {
+                                                            cancelled = true
+                                                        }
                                                         val move = (change.position -
                                                             down.position).getDistance()
                                                         if (move > maxMove) {
                                                             maxMove = move
                                                         }
-                                                        if (!change.pressed) {
+                                                        if (change.id == down.id &&
+                                                            !change.pressed
+                                                        ) {
                                                             released = true
                                                         }
                                                     }
@@ -871,7 +900,7 @@ internal fun StackBottomSheetImpl(
                                                 if (!cancelled &&
                                                     maxMove <= tapSlopPx
                                                 ) {
-                                                    onDismiss()
+                                                    currentOnDismiss()
                                                 }
                                             }
                                         }
@@ -979,7 +1008,7 @@ internal fun StackBottomSheetImpl(
                                                     )
                                                 }
                                             }
-                                            onDismiss()
+                                            currentOnDismiss()
                                         } else {
                                             scope.launch {
                                                 fraction.animateTo(

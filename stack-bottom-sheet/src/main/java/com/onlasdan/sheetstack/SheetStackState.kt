@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import java.util.Collections
 
 /**
  * One sheet in a [SheetStackState]. [id] is stable for the entry's whole
@@ -47,6 +48,9 @@ class SheetEntry internal constructor(
 
     /** Current morph origin; see the constructor parameter. */
     var morphOrigin: SheetMorphOrigin? by mutableStateOf(morphOrigin)
+
+    /** True once [SheetStackHost] has composed this entry at least once. */
+    internal var hasRendered: Boolean = false
 
     /**
      * Live height of this sheet, published by the host while it is
@@ -116,7 +120,9 @@ class SheetStackState {
      * All entries bottom-to-top, including any still animating out.
      * Snapshot-backed: reading it in composition recomposes on change.
      */
-    val entries: List<SheetEntry> get() = mutableEntries
+    private val readOnlyEntries: List<SheetEntry> = Collections.unmodifiableList(mutableEntries)
+
+    val entries: List<SheetEntry> get() = readOnlyEntries
 
     /** Number of sheets logically open (dismissing ones excluded). */
     val depth: Int get() = mutableEntries.count { !it.isDismissing }

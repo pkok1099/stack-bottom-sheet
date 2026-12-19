@@ -40,7 +40,7 @@ dependencies {
     api("androidx.compose.ui:ui-graphics")
     api("androidx.compose.foundation:foundation")
     // BackHandler for SheetStackHost; not exposed in public signatures.
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     testImplementation("junit:junit:4.13.2")
 }
 

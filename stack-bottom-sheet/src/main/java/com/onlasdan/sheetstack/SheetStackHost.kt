@@ -3,9 +3,9 @@ package com.onlasdan.sheetstack
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
@@ -117,6 +118,7 @@ fun SheetStackHost(
                 SheetMorphOrigin(origin.rect.translate(-hostOriginInRoot))
             }
             key(entry.id) {
+                SideEffect { entry.hasRendered = true }
                 StackBottomSheet(
                     visible = !entry.isDismissing,
                     onDismiss = { state.dismiss(entry) },
@@ -189,6 +191,6 @@ internal fun sheetScrimOwner(entries: List<SheetEntry>): SheetEntry? {
  * no close spring to play and would otherwise stay in the stack forever.
  */
 internal fun SheetStackState.removeUnrenderedDismissingEntries() {
-    entries.filter { it.isDismissing && it.heightState == null }
+    entries.filter { it.isDismissing && !it.hasRendered }
         .forEach(::remove)
 }

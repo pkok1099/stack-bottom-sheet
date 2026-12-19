@@ -129,6 +129,19 @@ data class SheetConfig(
         require(dismissThresholdFraction in 0f..1f) {
             "dismissThresholdFraction must be within 0..1"
         }
+        require(dismissThreshold >= 0.dp) { "dismissThreshold must not be negative" }
+        require(flingVelocityThreshold >= 0.dp) { "flingVelocityThreshold must not be negative" }
+        require(minFlingDismissDistance >= 0.dp) { "minFlingDismissDistance must not be negative" }
+        require(detentFlingVelocityThreshold >= 0.dp) {
+            "detentFlingVelocityThreshold must not be negative"
+        }
+        require(borderWidth >= 0.dp) { "borderWidth must not be negative" }
+        require(shadowElevation >= 0.dp) { "shadowElevation must not be negative" }
+        require(handleHeight >= 0.dp) { "handleHeight must not be negative" }
+        require(handleWidth >= 0.dp) { "handleWidth must not be negative" }
+        require(handleThickness >= 0.dp) { "handleThickness must not be negative" }
+        require(horizontalPadding >= 0.dp) { "horizontalPadding must not be negative" }
+        require(bottomPadding >= 0.dp) { "bottomPadding must not be negative" }
         require(peekOffsetPerLevel >= 0.dp) { "peekOffsetPerLevel must not be negative" }
         require(peekInsetPerLevel >= 0.dp) { "peekInsetPerLevel must not be negative" }
     }
