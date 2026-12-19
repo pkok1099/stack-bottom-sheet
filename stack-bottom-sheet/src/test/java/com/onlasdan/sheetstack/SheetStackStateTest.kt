@@ -178,5 +178,65 @@ class SheetStackStateTest {
     @Test
     fun dragHandleDefaultsToNull() {
         assertNull(SheetConfig().dragHandle)
+        assertNull(SheetConfig().dragHandleWithState)
+    }
+
+    @Test
+    fun maxWidthValidation() {
+        SheetConfig(maxWidth = androidx.compose.ui.unit.Dp.Unspecified)
+        SheetConfig(maxWidth = androidx.compose.ui.unit.Dp(560f))
+        var threw = false
+        try {
+            SheetConfig(maxWidth = androidx.compose.ui.unit.Dp(0f))
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue(threw)
+    }
+
+    @Test
+    fun confirmDismissBlocksUntilForced() {
+        val state = SheetStackState()
+        var allow = false
+        val guarded = state.push(confirmDismiss = { allow }) {}
+        assertFalse(state.pop())
+        assertFalse(state.dismiss(guarded))
+        assertEquals(1, state.depth)
+        assertTrue(state.forceDismiss(guarded))
+        assertTrue(guarded.isDismissing)
+        assertEquals(0, state.depth)
+
+        val second = state.push(confirmDismiss = { allow }) {}
+        allow = true
+        assertTrue(state.dismiss(second))
+        assertTrue(second.isDismissing)
+    }
+
+    @Test
+    fun popToAndPopToRootDismissAboveEntries() {
+        val state = SheetStackState()
+        val first = state.push {}
+        val second = state.push {}
+        val third = state.push {}
+        assertEquals(1, state.popTo(second))
+        assertTrue(third.isDismissing)
+        assertFalse(second.isDismissing)
+        assertSame(second, state.topEntry)
+
+        assertEquals(1, state.popToRoot())
+        assertTrue(second.isDismissing)
+        assertSame(first, state.topEntry)
+        assertEquals(0, state.popTo(SheetStackState().push {}))
+    }
+
+    @Test
+    fun replaceTopSwapsActiveTopSheet() {
+        val state = SheetStackState()
+        val first = state.push {}
+        val second = state.replaceTop {}
+        assertTrue(first.isDismissing)
+        assertFalse(second.isDismissing)
+        assertEquals(1, state.depth)
+        assertSame(second, state.topEntry)
     }
 }

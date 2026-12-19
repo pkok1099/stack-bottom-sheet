@@ -9,6 +9,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
+ * Live interaction state passed to [SheetConfig.dragHandleWithState] so a
+ * custom handle can react to dragging or height expansion.
+ */
+data class SheetDragHandleState(
+    /** True while the user is actively dragging the handle or nested scroll. */
+    val isDragging: Boolean,
+    /** 0 at the lowest detent, 1 at the highest (0 for wrap-content). */
+    val heightProgress: Float,
+    /** True while a flexible sheet is expanded above its initial detent. */
+    val isExpanded: Boolean,
+)
+
+/**
  * Styling and behaviour for [StackBottomSheet] and [SheetStackHost].
  *
  * The library is theme-agnostic: it reads no design-system tokens and
@@ -69,6 +82,14 @@ data class SheetConfig(
      *  ([handleWidth] x [handleThickness], [handleColor]). Drag, tap,
      *  and accessibility handling remain managed by the sheet. */
     val dragHandle: (@Composable () -> Unit)? = null,
+    /** Optional state-aware custom handle visual receiving live
+     *  [SheetDragHandleState]. Takes precedence over [dragHandle] when
+     *  non-null. */
+    val dragHandleWithState: (@Composable (SheetDragHandleState) -> Unit)? = null,
+    /** Optional maximum sheet width for tablets, foldables, or landscape
+     *  screens. [Dp.Unspecified] (default) spans the full host width; when
+     *  set, the sheet is centered horizontally at the bottom. */
+    val maxWidth: Dp = Dp.Unspecified,
     /** Opening and snap-back spring stiffness. */
     val openStiffness: Float = 550f,
     /** Closing spring stiffness; lower than [openStiffness] so closing
@@ -148,6 +169,9 @@ data class SheetConfig(
         require(handleThickness >= 0.dp) { "handleThickness must not be negative" }
         require(horizontalPadding >= 0.dp) { "horizontalPadding must not be negative" }
         require(bottomPadding >= 0.dp) { "bottomPadding must not be negative" }
+        require(maxWidth == Dp.Unspecified || maxWidth > 0.dp) {
+            "maxWidth must be positive or Dp.Unspecified"
+        }
         require(peekOffsetPerLevel >= 0.dp) { "peekOffsetPerLevel must not be negative" }
         require(peekInsetPerLevel >= 0.dp) { "peekInsetPerLevel must not be negative" }
     }

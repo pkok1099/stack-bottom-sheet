@@ -3,6 +3,7 @@ package com.onlasdan.sheetstack
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,17 @@ class SheetEntry internal constructor(
      *  is open (see [SheetMorphOrigin]); update it only while the
      *  sheet is settled, not mid-morph. */
     morphOrigin: SheetMorphOrigin? = null,
+    /** Optional guard invoked before dismissing via scrim, handle, back
+     *  press, or [SheetStackState.dismiss]/[SheetStackState.pop]. Return
+     *  `false` to keep the sheet open (e.g. unsaved form changes). */
+    val confirmDismiss: (() -> Boolean)? = null,
+    /** Optional callback fired when a flexible sheet settles on a new
+     *  detent index (useful for haptics or analytics). */
+    val onDetentChanged: ((index: Int) -> Unit)? = null,
+    /** Optional callback fired when a handle or nested-scroll drag starts. */
+    val onDragStart: (() -> Unit)? = null,
+    /** Optional callback fired when a handle or nested-scroll drag ends. */
+    val onDragEnd: (() -> Unit)? = null,
     /**
      * Sheet body, laid out in a column under the drag handle. The
      * [SheetHeightState] parameter is the live sheet height, updated
@@ -51,6 +63,9 @@ class SheetEntry internal constructor(
 
     /** True once [SheetStackHost] has composed this entry at least once. */
     internal var hasRendered: Boolean = false
+
+    /** Live predictive-back gesture progress (0..1) driven by [SheetStackHost]. */
+    internal var predictiveBackProgress: Float by mutableFloatStateOf(0f)
 
     /**
      * Live height of this sheet, published by the host while it is
@@ -151,6 +166,10 @@ class SheetStackState {
         animateIn: Boolean = true,
         options: SheetOptions = SheetOptions(),
         morphOrigin: SheetMorphOrigin? = null,
+        confirmDismiss: (() -> Boolean)? = null,
+        onDetentChanged: ((index: Int) -> Unit)? = null,
+        onDragStart: (() -> Unit)? = null,
+        onDragEnd: (() -> Unit)? = null,
         content: @Composable ColumnScope.(SheetHeightState) -> Unit,
     ): SheetEntry {
         val entry = SheetEntry(
@@ -158,6 +177,10 @@ class SheetStackState {
             animateIn = animateIn,
             options = options,
             morphOrigin = morphOrigin,
+            confirmDismiss = confirmDismiss,
+            onDetentChanged = onDetentChanged,
+            onDragStart = onDragStart,
+            onDragEnd = onDragEnd,
             content = content,
         )
         mutableEntries.add(entry)
@@ -165,25 +188,100 @@ class SheetStackState {
     }
 
     /**
+     * Dismisses the current top sheet (bypassing [SheetEntry.confirmDismiss]
+     * only if [force] is true) and pushes a replacement sheet on top.
+     */
+    fun replaceTop(
+        animateIn: Boolean = true,
+        options: SheetOptions = SheetOptions(),
+        morphOrigin: SheetMorphOrigin? = null,
+        confirmDismiss: (() -> Boolean)? = null,
+        onDetentChanged: ((index: Int) -> Unit)? = null,
+        onDragStart: (() -> Unit)? = null,
+        onDragEnd: (() -> Unit)? = null,
+        force: Boolean = false,
+        content: @Composable ColumnScope.(SheetHeightState) -> Unit,
+    ): SheetEntry {
+        topEntry?.let { current ->
+            if (force) forceDismiss(current) else dismiss(current)
+        }
+        return push(
+            animateIn = animateIn,
+            options = options,
+            morphOrigin = morphOrigin,
+            confirmDismiss = confirmDismiss,
+            onDetentChanged = onDetentChanged,
+            onDragStart = onDragStart,
+            onDragEnd = onDragEnd,
+            content = content,
+        )
+    }
+
+    /**
      * Dismisses the top sheet, playing its close spring in the host.
-     * Returns false when the stack is already empty.
+     * Returns false when the stack is already empty or blocked by
+     * [SheetEntry.confirmDismiss].
      */
     fun pop(): Boolean = topEntry?.let { dismiss(it) } ?: false
 
     /**
+     * Dismisses all open sheets above [entry], leaving [entry] as the top
+     * sheet. Returns the number of sheets dismissed. Returns 0 when
+     * [entry] is not an open member of this stack.
+     */
+    fun popTo(entry: SheetEntry, force: Boolean = false): Int {
+        val targetIndex = mutableEntries.indexOfFirst { it === entry && !it.isDismissing }
+        if (targetIndex < 0) return 0
+        var count = 0
+        for (i in mutableEntries.lastIndex downTo targetIndex + 1) {
+            val candidate = mutableEntries[i]
+            if (candidate.isDismissing) continue
+            val ok = if (force) forceDismiss(candidate) else dismiss(candidate)
+            if (ok) count++ else break
+        }
+        return count
+    }
+
+    /**
+     * Dismisses all open sheets above the bottommost open sheet.
+     * Returns the number of sheets dismissed.
+     */
+    fun popToRoot(force: Boolean = false): Int {
+        val root = mutableEntries.firstOrNull { !it.isDismissing } ?: return 0
+        return popTo(root, force = force)
+    }
+
+    /**
      * Dismisses [entry] wherever it sits in the stack. Sheets above it
-     * stay open. Returns false when the entry is not in this stack or is
-     * already dismissing.
+     * stay open. Returns false when the entry is not in this stack, is
+     * already dismissing, or [SheetEntry.confirmDismiss] returns false.
      */
     fun dismiss(entry: SheetEntry): Boolean {
         if (entry.isDismissing || entry !in mutableEntries) return false
+        if (entry.confirmDismiss?.invoke() == false) return false
         entry.isDismissing = true
+        entry.predictiveBackProgress = 0f
+        return true
+    }
+
+    /**
+     * Dismisses [entry] unconditionally, bypassing
+     * [SheetEntry.confirmDismiss] (e.g. from a "Discard changes" action).
+     */
+    fun forceDismiss(entry: SheetEntry): Boolean {
+        if (entry.isDismissing || entry !in mutableEntries) return false
+        entry.isDismissing = true
+        entry.predictiveBackProgress = 0f
         return true
     }
 
     /** Dismisses every open sheet; each plays its close spring. */
-    fun dismissAll() {
-        mutableEntries.forEach { if (!it.isDismissing) it.isDismissing = true }
+    fun dismissAll(force: Boolean = false) {
+        mutableEntries.forEach {
+            if (!it.isDismissing) {
+                if (force) forceDismiss(it) else dismiss(it)
+            }
+        }
     }
 
     /** Removes a dismissing entry once its close spring has settled.

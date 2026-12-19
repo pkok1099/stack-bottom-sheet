@@ -317,3 +317,15 @@ internal fun sheetBackAction(
     expandedAboveInitial -> SheetBackAction.CollapseToInitial
     else -> SheetBackAction.Pop
 }
+
+/** Scale factor applied to a modal sheet during a predictive-back swipe. */
+internal fun predictiveBackScale(progress: Float): Float =
+    1f - 0.06f * progress.coerceIn(0f, 1f)
+
+/** Vertical translation (dp, positive downward) during a predictive-back swipe. */
+internal fun predictiveBackTranslationDp(progress: Float): Float =
+    28f * progress.coerceIn(0f, 1f)
+
+/** Scrim alpha multiplier during a predictive-back swipe. */
+internal fun predictiveBackScrimFactor(progress: Float): Float =
+    1f - 0.35f * progress.coerceIn(0f, 1f)

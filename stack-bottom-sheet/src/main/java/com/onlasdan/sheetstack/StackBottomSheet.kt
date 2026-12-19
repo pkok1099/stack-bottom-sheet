@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -151,6 +152,11 @@ fun StackBottomSheet(
     detentRequestSeq: Int = 0,
     detentRequestIndex: Int = options.initialDetentIndex,
     onHeightStateChanged: ((SheetHeightState) -> Unit)? = null,
+    canDismiss: () -> Boolean = { true },
+    onDetentChanged: ((index: Int) -> Unit)? = null,
+    onDragStart: (() -> Unit)? = null,
+    onDragEnd: (() -> Unit)? = null,
+    predictiveBackProgress: Float = 0f,
     content: @Composable ColumnScope.(SheetHeightState) -> Unit,
 ) {
     StackBottomSheetImpl(
@@ -171,6 +177,11 @@ fun StackBottomSheet(
         detentRequestSeq = detentRequestSeq,
         detentRequestIndex = detentRequestIndex,
         onHeightStateChanged = onHeightStateChanged,
+        canDismiss = canDismiss,
+        onDetentChanged = onDetentChanged,
+        onDragStart = onDragStart,
+        onDragEnd = onDragEnd,
+        predictiveBackProgress = predictiveBackProgress,
         morphProgressOverride = null,
         content = content,
     )
@@ -195,6 +206,11 @@ internal fun StackBottomSheetImpl(
     detentRequestSeq: Int = 0,
     detentRequestIndex: Int = options.initialDetentIndex,
     onHeightStateChanged: ((SheetHeightState) -> Unit)? = null,
+    canDismiss: () -> Boolean = { true },
+    onDetentChanged: ((index: Int) -> Unit)? = null,
+    onDragStart: (() -> Unit)? = null,
+    onDragEnd: (() -> Unit)? = null,
+    predictiveBackProgress: Float = 0f,
     // Static morph frame for snapshots; null animates normally.
     morphProgressOverride: Float? = null,
     content: @Composable ColumnScope.(SheetHeightState) -> Unit,
@@ -202,6 +218,10 @@ internal fun StackBottomSheetImpl(
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentOnDismissed by rememberUpdatedState(onDismissed)
+    val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnDetentChanged by rememberUpdatedState(onDetentChanged)
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val inspection = LocalInspectionMode.current
     val density = LocalDensity.current
     val flexible = options.isFlexible
@@ -411,7 +431,7 @@ internal fun StackBottomSheetImpl(
                     )
                 }
                 DetentSnap.Dismiss -> {
-                    if (allowDismiss) {
+                    if (allowDismiss && currentCanDismiss()) {
                         releaseHeightVelocity = heightVelocityPx
                         if (morphOrigin == null) {
                             animateHeight(0f, heightVelocityPx, config.closeStiffness)
@@ -529,6 +549,13 @@ internal fun StackBottomSheetImpl(
                 }
             }
         }
+        var lastReportedDetent by remember { mutableIntStateOf(options.initialDetentIndex) }
+        LaunchedEffect(settledDetentIndex, flexible) {
+            if (flexible && settledDetentIndex != lastReportedDetent) {
+                lastReportedDetent = settledDetentIndex
+                currentOnDetentChanged?.invoke(settledDetentIndex)
+            }
+        }
         LaunchedEffect(requestFocus, visible, interactive) {
             if (requestFocus && visible && interactive && !inspection) {
                 // The surface may not be laid out yet on the first frame.
@@ -539,6 +566,7 @@ internal fun StackBottomSheetImpl(
 
         // Scrim openness: legacy offset progress; flexible height up to
         // the lowest detent (full once settled anywhere); morph growth.
+        val backProgress = predictiveBackProgress.coerceIn(0f, 1f)
         val openProgress = when {
             morphOrigin != null -> morphProgress
             flexible -> if (lowestPx > 0f) {
@@ -559,7 +587,8 @@ internal fun StackBottomSheetImpl(
                     .fillMaxSize()
                     .background(
                         config.scrimColor.copy(
-                            alpha = config.scrimColor.alpha * scrimLevel * openProgress,
+                            alpha = config.scrimColor.alpha * scrimLevel * openProgress *
+                                predictiveBackScrimFactor(backProgress),
                         ),
                     )
                     .then(
@@ -605,7 +634,10 @@ internal fun StackBottomSheetImpl(
                         if (available.y < 0f) {
                             val room = highestPx - currentHeightPx
                             if (room > 0f) {
-                                nestedDragging = true
+                                if (!nestedDragging) {
+                                    nestedDragging = true
+                                    currentOnDragStart?.invoke()
+                                }
                                 heightJob?.cancel()
                                 val consumed = minOf(room, -available.y)
                                 currentHeightPx += consumed
@@ -635,7 +667,10 @@ internal fun StackBottomSheetImpl(
                                 available.y,
                             )
                             if (taken > 0f) {
-                                nestedDragging = true
+                                if (!nestedDragging) {
+                                    nestedDragging = true
+                                    currentOnDragStart?.invoke()
+                                }
                                 heightJob?.cancel()
                                 currentHeightPx -= taken
                                 return Offset(0f, taken)
@@ -645,7 +680,10 @@ internal fun StackBottomSheetImpl(
                     }
 
                     override suspend fun onPreFling(available: Velocity): Velocity {
-                        nestedDragging = false
+                        if (nestedDragging) {
+                            nestedDragging = false
+                            currentOnDragEnd?.invoke()
+                        }
                         // Sheet left between detents by the drag: it
                         // takes the fling and springs to a detent
                         // instead of the content scrolling away.
@@ -662,7 +700,10 @@ internal fun StackBottomSheetImpl(
                         consumed: Velocity,
                         available: Velocity,
                     ): Velocity {
-                        nestedDragging = false
+                        if (nestedDragging) {
+                            nestedDragging = false
+                            currentOnDragEnd?.invoke()
+                        }
                         // Leftover fling: content hit its top (collapse/
                         // dismiss) or its bottom (expand one detent).
                         val useful = (available.y > 0f && currentHeightPx > 0f) ||
@@ -685,10 +726,17 @@ internal fun StackBottomSheetImpl(
         }
         val insetPx = with(density) { inset.toPx() }
         val peekPx = with(density) { peek.toPx() }
+        val maxTargetWidthPx = if (config.maxWidth != Dp.Unspecified) {
+            minOf(hostWidthPx - insetPx * 2f, with(density) { config.maxWidth.toPx() })
+                .coerceAtLeast(0f)
+        } else {
+            (hostWidthPx - insetPx * 2f).coerceAtLeast(0f)
+        }
+        val targetLeft = (hostWidthPx - maxTargetWidthPx) / 2f
         val targetRect = Rect(
-            left = insetPx,
+            left = targetLeft,
             top = hostHeightPx - imePx - peekPx - sheetHeightForRect,
-            right = hostWidthPx - insetPx,
+            right = targetLeft + maxTargetWidthPx,
             bottom = hostHeightPx - imePx - peekPx,
         )
         val morphRect = if (morphActive) {
@@ -728,6 +776,13 @@ internal fun StackBottomSheetImpl(
                     } else {
                         Modifier
                             .align(Alignment.BottomCenter)
+                            .then(
+                                if (config.maxWidth != Dp.Unspecified) {
+                                    Modifier.widthIn(max = config.maxWidth)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .fillMaxWidth()
                             .padding(horizontal = inset)
                             .offset { IntOffset(0, (-peek).roundToPx()) }
@@ -750,6 +805,17 @@ internal fun StackBottomSheetImpl(
                             )
                     },
                 )
+                .graphicsLayer {
+                    if (backProgress > 0f) {
+                        val scale = predictiveBackScale(backProgress)
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = with(density) {
+                            predictiveBackTranslationDp(backProgress).dp.toPx()
+                        }
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                }
                 .onSizeChanged { size ->
                     if (!flexible && !morphActive) sheetHeightPx = size.height
                 }
@@ -932,6 +998,7 @@ internal fun StackBottomSheetImpl(
                                     dragStartHeightPx = currentHeightPx
                                     velocityTracker.resetTracking()
                                     if (flexible) heightJob?.cancel()
+                                    currentOnDragStart?.invoke()
                                 },
                                 onVerticalDrag = { change, amount ->
                                     change.consume()
@@ -965,6 +1032,7 @@ internal fun StackBottomSheetImpl(
                                 },
                                 onDragEnd = {
                                     dragging = false
+                                    currentOnDragEnd?.invoke()
                                     if (flexible) {
                                         // Tracker followed the height, so
                                         // its velocity is height velocity.
@@ -988,7 +1056,7 @@ internal fun StackBottomSheetImpl(
                                                 config.flingVelocityThreshold.toPx(),
                                                 minFlingDistance =
                                                 config.minFlingDismissDistance.toPx(),
-                                            )
+                                            ) && currentCanDismiss()
                                         ) {
                                             // Start closing now with the
                                             // fling; when the parent flips
@@ -1031,6 +1099,7 @@ internal fun StackBottomSheetImpl(
                                 },
                                 onDragCancel = {
                                     dragging = false
+                                    currentOnDragEnd?.invoke()
                                     if (flexible) {
                                         releaseHeightDrag(
                                             velocityTracker.calculateVelocity().y,
@@ -1056,7 +1125,15 @@ internal fun StackBottomSheetImpl(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (config.dragHandle != null) {
+                    if (config.dragHandleWithState != null) {
+                        config.dragHandleWithState.invoke(
+                            SheetDragHandleState(
+                                isDragging = dragging || (options.nestedScroll && nestedDragging),
+                                heightProgress = heightState.progress,
+                                isExpanded = heightState.isExpandedAboveInitial,
+                            ),
+                        )
+                    } else if (config.dragHandle != null) {
                         config.dragHandle.invoke()
                     } else {
                         Box(

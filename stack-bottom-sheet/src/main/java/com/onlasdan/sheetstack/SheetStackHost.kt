@@ -1,6 +1,6 @@
 package com.onlasdan.sheetstack
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.CancellationException
 
 /**
  * Renders [content] with the sheets in [state] stacked over it.
@@ -137,6 +138,15 @@ fun SheetStackHost(
                     detentRequestSeq = entry.detentRequestSeq,
                     detentRequestIndex = entry.detentRequestIndex,
                     onHeightStateChanged = { entry.heightState = it },
+                    canDismiss = { entry.confirmDismiss?.invoke() != false },
+                    onDetentChanged = entry.onDetentChanged,
+                    onDragStart = entry.onDragStart,
+                    onDragEnd = entry.onDragEnd,
+                    predictiveBackProgress = if (isTop && entry.options.modal) {
+                        entry.predictiveBackProgress
+                    } else {
+                        0f
+                    },
                     content = entry.content,
                 )
             }
@@ -144,28 +154,38 @@ fun SheetStackHost(
     }
     // Registered after the content and sheet layers so its callback is
     // added after theirs and takes precedence on the activity dispatcher.
-    BackHandler(
+    PredictiveBackHandler(
         enabled = config.closeOnBackPress &&
             ((top != null && top.options.modal) || dismissingModalTop),
-    ) {
+    ) { progress ->
         val entry = state.topEntry
         // While a modal sheet is still animating out on top, swallow
         // back press so the underlying UI cannot react through it.
         if (entry == null || !entry.options.modal || dismissingModalTop) {
-            return@BackHandler
+            progress.collect { }
+            return@PredictiveBackHandler
         }
-        when (
-            sheetBackAction(
-                modal = entry.options.modal,
-                expandedAboveInitial =
-                entry.heightState?.isExpandedAboveInitial == true,
-                closeOnBackPress = config.closeOnBackPress,
-            )
-        ) {
-            SheetBackAction.CollapseToInitial ->
-                entry.animateToDetent(entry.options.initialDetentIndex)
-            SheetBackAction.Pop -> state.pop()
-            SheetBackAction.Ignore -> Unit
+        try {
+            progress.collect { backEvent ->
+                entry.predictiveBackProgress = backEvent.progress.coerceIn(0f, 1f)
+            }
+            when (
+                sheetBackAction(
+                    modal = entry.options.modal,
+                    expandedAboveInitial =
+                    entry.heightState?.isExpandedAboveInitial == true,
+                    closeOnBackPress = config.closeOnBackPress,
+                )
+            ) {
+                SheetBackAction.CollapseToInitial ->
+                    entry.animateToDetent(entry.options.initialDetentIndex)
+                SheetBackAction.Pop -> state.pop()
+                SheetBackAction.Ignore -> Unit
+            }
+        } catch (_: CancellationException) {
+            // Back gesture cancelled; reset visual feedback below.
+        } finally {
+            entry.predictiveBackProgress = 0f
         }
     }
 }

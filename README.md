@@ -278,7 +278,10 @@ still needs the Android and Compose plugins available as usual.
 | `SheetStackState.push(animateIn, options, morphOrigin) { height -> ... }` | Push a sheet; returns its `SheetEntry` |
 | `SheetStackState.pop(): Boolean` | Dismiss the top sheet |
 | `SheetStackState.dismiss(entry): Boolean` | Dismiss a specific entry |
-| `SheetStackState.dismissAll()` | Dismiss every open sheet |
+| `SheetStackState.dismissAll(force)` | Dismiss every open sheet |
+| `SheetStackState.forceDismiss(entry)` | Dismiss an entry bypassing `confirmDismiss` |
+| `SheetStackState.popTo(entry, force)` / `popToRoot(force)` | Dismiss sheets above a target or the bottommost sheet |
+| `SheetStackState.replaceTop(...)` | Dismiss current top and push a replacement sheet |
 | `SheetStackState.depth` / `isEmpty` / `isTopModal` / `topEntry` / `entries` | Observe the stack (dismissing entries excluded from depth) |
 | `SheetEntry.id` / `isDismissing` / `options` | Stable identity; true while the close spring plays |
 | `SheetEntry.heightState` / `currentDetentIndex` | Live height / nearest detent |
@@ -291,7 +294,8 @@ still needs the Android and Compose plugins available as usual.
 | `SheetMorphOrigin` + `Modifier.captureSheetMorphOrigin { }` | Container-transform origin capture |
 | `SheetStackHost(state, modifier, config) { content }` | Render base content plus the stack |
 | `StackBottomSheet(visible, onDismiss, ...)` | Single sheet, caller-driven visibility |
-| `SheetConfig(...)` | All styling, spring, threshold, and behaviour values |
+| `SheetConfig(...)` | All styling, spring, threshold, `maxWidth`, `dragHandle`, `dragHandleWithState`, and behaviour values |
+| `SheetDragHandleState` | Live `isDragging`, `heightProgress`, and `isExpanded` passed to `dragHandleWithState` |
 
 ## Conventions
 

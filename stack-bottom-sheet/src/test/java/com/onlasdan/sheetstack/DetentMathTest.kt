@@ -277,4 +277,18 @@ class DetentMathTest {
         assertEquals(20f, state.lerp(12f, 28f), 0.001f)
         assertEquals(200.dp, state.lerp(100.dp, 300.dp))
     }
+
+    @Test
+    fun predictiveBackMathClampsAndInterpolates() {
+        assertEquals(1f, predictiveBackScale(0f), 0.001f)
+        assertEquals(0.94f, predictiveBackScale(1f), 0.001f)
+        assertEquals(1f, predictiveBackScale(-0.5f), 0.001f)
+        assertEquals(0.94f, predictiveBackScale(1.5f), 0.001f)
+
+        assertEquals(0f, predictiveBackTranslationDp(0f), 0.001f)
+        assertEquals(28f, predictiveBackTranslationDp(1f), 0.001f)
+
+        assertEquals(1f, predictiveBackScrimFactor(0f), 0.001f)
+        assertEquals(0.65f, predictiveBackScrimFactor(1f), 0.001f)
+    }
 }
