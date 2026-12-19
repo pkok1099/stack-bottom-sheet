@@ -157,4 +157,26 @@ class SheetStackStateTest {
         state.removeUnrenderedDismissingEntries()
         assertEquals(listOf(open), state.entries)
     }
+
+    @Test
+    fun renderedDismissingEntryWithoutHeightStateStays() {
+        val state = SheetStackState()
+        val rendered = state.push {}.apply { hasRendered = true }
+        assertTrue(state.dismiss(rendered))
+        state.removeUnrenderedDismissingEntries()
+        assertEquals(listOf(rendered), state.entries)
+    }
+
+    @Test(expected = UnsupportedOperationException::class)
+    fun entriesListIsUnmodifiable() {
+        val state = SheetStackState()
+        state.push {}
+        @Suppress("UNCHECKED_CAST")
+        (state.entries as MutableList<SheetEntry>).clear()
+    }
+
+    @Test
+    fun dragHandleDefaultsToNull() {
+        assertNull(SheetConfig().dragHandle)
+    }
 }

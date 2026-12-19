@@ -177,6 +177,7 @@ class DetentMathTest {
         assertEquals(DetentSnap.ToDetent(0), snap(240f, velocity = -800f))
         assertEquals(DetentSnap.ToDetent(0), snap(232f, velocity = -1500f))
         assertEquals(DetentSnap.ToDetent(0), snap(209f, velocity = -800f))
+        assertEquals(DetentSnap.ToDetent(0), snap(208f, velocity = -800f))
         // ...but the same fling from the middle only collapses a detent.
         assertEquals(DetentSnap.ToDetent(0), snap(480f, velocity = -800f))
         // A detent-speed fling (over 400, under the 700 dismiss fling)

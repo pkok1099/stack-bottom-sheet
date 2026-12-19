@@ -1,6 +1,7 @@
 package com.onlasdan.sheetstack
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -63,6 +64,11 @@ data class SheetConfig(
     val handleWidth: Dp = 40.dp,
     /** Thickness of the visible handle pill. */
     val handleThickness: Dp = 4.dp,
+    /** Optional custom handle visual rendered centered inside the
+     *  [handleHeight] touch target. Null keeps the default pill
+     *  ([handleWidth] x [handleThickness], [handleColor]). Drag, tap,
+     *  and accessibility handling remain managed by the sheet. */
+    val dragHandle: (@Composable () -> Unit)? = null,
     /** Opening and snap-back spring stiffness. */
     val openStiffness: Float = 550f,
     /** Closing spring stiffness; lower than [openStiffness] so closing

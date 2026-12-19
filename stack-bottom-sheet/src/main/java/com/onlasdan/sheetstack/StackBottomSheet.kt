@@ -1056,11 +1056,15 @@ internal fun StackBottomSheetImpl(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier.width(config.handleWidth).height(config.handleThickness)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(config.handleColor),
-                    )
+                    if (config.dragHandle != null) {
+                        config.dragHandle.invoke()
+                    } else {
+                        Box(
+                            Modifier.width(config.handleWidth).height(config.handleThickness)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(config.handleColor),
+                        )
+                    }
                 }
                 if (flexible) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {

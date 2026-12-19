@@ -220,6 +220,8 @@ val config = SheetConfig(
     handleColor = tokens.muted.copy(alpha = 0.55f),
     borderColor = tokens.line,
     shadowColor = tokens.accentDeep,
+    // Optional custom handle visual; null keeps the default pill.
+    // dragHandle = { MyChevronHandle() },
 )
 SheetStackHost(state = sheets, config = config) { /* ... */ }
 ```
