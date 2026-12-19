@@ -400,4 +400,41 @@ class DetentMathTest {
             ),
         )
     }
+
+    @Test
+    fun dragAnywhereToDismissDefaultsOff() {
+        assertFalse(SheetOptions().dragAnywhereToDismiss)
+        assertFalse(SheetOptions.WrapContent.dragAnywhereToDismiss)
+        assertTrue(SheetOptions(dragAnywhereToDismiss = true).dragAnywhereToDismiss)
+    }
+
+    @Test
+    fun applyFlexibleDownDragUsesRubberBandBelowLowestDetent() {
+        // Above lowest detent: 1:1 tracking.
+        assertEquals(360f, applyFlexibleDownDrag(currentHeight = 400f, deltaDown = 40f, lowestHeight = 300f), 0.001f)
+        // Crossing lowest detent: 100px 1:1 to 300, then 100px * 0.35 resistance = 265.
+        assertEquals(265f, applyFlexibleDownDrag(currentHeight = 400f, deltaDown = 200f, lowestHeight = 300f), 0.001f)
+        // Already below lowest detent: full rubber-band factor.
+        assertEquals(265f, applyFlexibleDownDrag(currentHeight = 300f, deltaDown = 100f, lowestHeight = 300f), 0.001f)
+        // Clamped at 0 and sanitizes non-finite inputs.
+        assertEquals(0f, applyFlexibleDownDrag(currentHeight = 20f, deltaDown = 500f, lowestHeight = 300f), 0.001f)
+        assertEquals(
+            300f,
+            applyFlexibleDownDrag(
+                currentHeight = 300f,
+                deltaDown = Float.NaN,
+                lowestHeight = 300f,
+            ),
+            0.001f,
+        )
+        assertEquals(0f, applyFlexibleDownDrag(currentHeight = Float.NaN, deltaDown = 50f, lowestHeight = 300f), 0.001f)
+    }
+
+    @Test
+    fun applyLegacyDownDragAppliesRubberBandAndClamps() {
+        assertEquals(35f, applyLegacyDownDrag(currentDragPx = 0f, deltaDown = 100f, maxHeight = 400f), 0.001f)
+        assertEquals(0f, applyLegacyDownDrag(currentDragPx = 10f, deltaDown = -100f, maxHeight = 400f), 0.001f)
+        assertEquals(400f, applyLegacyDownDrag(currentDragPx = 390f, deltaDown = 500f, maxHeight = 400f), 0.001f)
+        assertEquals(35f, applyLegacyDownDrag(currentDragPx = 35f, deltaDown = Float.NaN, maxHeight = 400f), 0.001f)
+    }
 }

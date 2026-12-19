@@ -93,6 +93,16 @@ data class SheetOptions(
      *  handle downward, hides the keyboard first instead of immediately
      *  collapsing or dismissing the sheet. */
     val hideImeOnDragDown: Boolean = false,
+    /**
+     * Opt-in full-surface drag-to-dismiss (Instagram-comments style):
+     * enables continuous nested-scroll handoff for both wrap-content and
+     * multi-detent sheets, applies rubber-band resistance when dragging
+     * below the lowest detent, and adds a non-consuming fallback drag on
+     * unconsumed body surface areas (never stealing from multiline
+     * TextField selection or scrollable lists). Release uses the exact
+     * same dismiss path and `confirmDismiss` veto as the handle.
+     */
+    val dragAnywhereToDismiss: Boolean = false,
 ) {
     init {
         require(detents.isNotEmpty()) { "SheetOptions.detents must not be empty" }
@@ -465,3 +475,51 @@ internal fun shouldHideImeBeforeDrag(
         imeVisible &&
         !alreadyHidThisDrag &&
         downwardDragPx > thresholdPx
+
+/** Shared rubber-band factor when pulling past a detent boundary. */
+internal const val SHEET_RUBBER_BAND_FACTOR = 0.35f
+
+/**
+ * Applies a downward scroll delta [deltaDown] to [currentHeight].
+ * Tracks 1:1 above [lowestHeight] and applies [rubberBandFactor]
+ * resistance below [lowestHeight], never dropping below 0.
+ */
+internal fun applyFlexibleDownDrag(
+    currentHeight: Float,
+    deltaDown: Float,
+    lowestHeight: Float,
+    rubberBandFactor: Float = SHEET_RUBBER_BAND_FACTOR,
+): Float {
+    val valid = currentHeight.isFinite() && deltaDown.isFinite() && deltaDown > 0f
+    if (!valid) return if (currentHeight.isFinite()) currentHeight.coerceAtLeast(0f) else 0f
+    val safeLowest = if (lowestHeight.isFinite()) lowestHeight.coerceAtLeast(0f) else 0f
+    return if (currentHeight > safeLowest) {
+        val aboveRoom = currentHeight - safeLowest
+        if (deltaDown <= aboveRoom) {
+            currentHeight - deltaDown
+        } else {
+            val remainder = deltaDown - aboveRoom
+            (safeLowest - remainder * rubberBandFactor).coerceAtLeast(0f)
+        }
+    } else {
+        (currentHeight - deltaDown * rubberBandFactor).coerceAtLeast(0f)
+    }
+}
+
+/**
+ * Applies a downward drag delta [deltaDown] to a wrap-content sheet's
+ * [currentDragPx] using [rubberBandFactor] resistance, clamped to
+ * `0..maxHeight`.
+ */
+internal fun applyLegacyDownDrag(
+    currentDragPx: Float,
+    deltaDown: Float,
+    maxHeight: Float,
+    rubberBandFactor: Float = SHEET_RUBBER_BAND_FACTOR,
+): Float {
+    val safeDrag = if (currentDragPx.isFinite()) currentDragPx.coerceAtLeast(0f) else 0f
+    val safeMax = if (maxHeight.isFinite()) maxHeight.coerceAtLeast(0f) else 0f
+    if (!deltaDown.isFinite() || deltaDown == 0f) return safeDrag.coerceIn(0f, safeMax)
+    val proposed = safeDrag + deltaDown * rubberBandFactor
+    return proposed.coerceIn(0f, safeMax)
+}

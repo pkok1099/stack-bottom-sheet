@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -735,9 +738,45 @@ internal fun StackBottomSheetImpl(
         // expands the sheet before the content scrolls; dragging down
         // with the content at its top collapses/dismisses it. Without
         // the opt-in the body never moves the sheet.
+        fun releaseLegacyDrag(velocityPx: Float) {
+            val height = sheetHeightPx.coerceAtLeast(1)
+            val safeVelocityPx = if (velocityPx.isFinite()) velocityPx else 0f
+            val velocity = safeVelocityPx / height
+            val shouldDismiss =
+                shouldDismissLegacyDrag(
+                    dragDistance = dragPx,
+                    sheetHeight = height.toFloat(),
+                    velocity = safeVelocityPx,
+                    thresholdFraction = config.dismissThresholdFraction,
+                    thresholdDistance = with(density) { config.dismissThreshold.toPx() },
+                    flingVelocity = with(density) { config.flingVelocityThreshold.toPx() },
+                    minFlingDistance = with(density) { config.minFlingDismissDistance.toPx() },
+                )
+            if (shouldDismiss && currentCanDismiss()) {
+                releaseVelocity = velocity
+                if (currentMorphOrigin == null) {
+                    scope.launch {
+                        fraction.animateTo(1f, closeSpring, initialVelocity = velocity)
+                    }
+                }
+                currentOnDismiss()
+            } else {
+                scope.launch {
+                    fraction.animateTo(
+                        0f,
+                        openSpring,
+                        initialVelocity =
+                            velocity.coerceAtLeast(-sqrt(config.openStiffness) * fraction.value),
+                    )
+                }
+            }
+            dragPx = 0f
+        }
+
         val nestedConnection =
             remember(
                 options.nestedScroll,
+                options.dragAnywhereToDismiss,
                 flexible,
                 interactive,
                 morphActive,
@@ -746,7 +785,9 @@ internal fun StackBottomSheetImpl(
                 lowestPx,
                 density,
             ) {
-                val nestedEnabled = options.nestedScroll && flexible && interactive
+                val activeForFlexible = flexible && (options.nestedScroll || options.dragAnywhereToDismiss)
+                val activeForLegacy = !flexible && options.dragAnywhereToDismiss
+                val nestedEnabled = interactive && (activeForFlexible || activeForLegacy)
                 if (!nestedEnabled || morphActive) {
                     null
                 } else {
@@ -754,66 +795,119 @@ internal fun StackBottomSheetImpl(
                         override fun onPreScroll(
                             available: Offset,
                             source: NestedScrollSource,
-                        ): Offset {
-                            if (available.y < 0f) {
-                                val room = highestPx - currentHeightPx
-                                if (room > 0f) {
+                        ): Offset =
+                            when {
+                                available.y >= 0f -> Offset.Zero
+                                !flexible -> {
+                                    if (dragPx <= 0f) {
+                                        Offset.Zero
+                                    } else {
+                                        if (!nestedDragging) {
+                                            nestedDragging = true
+                                            currentOnDragStart?.invoke()
+                                        }
+                                        val height = sheetHeightPx.coerceAtLeast(1).toFloat()
+                                        val next = applyLegacyDownDrag(dragPx, available.y, height)
+                                        val used = dragPx - next
+                                        dragPx = next
+                                        scope.launch {
+                                            fraction.snapTo((dragPx / height).coerceIn(0f, 1f))
+                                        }
+                                        Offset(0f, -used)
+                                    }
+                                }
+                                highestPx - currentHeightPx <= 0f -> Offset.Zero
+                                else -> {
                                     if (!nestedDragging) {
                                         nestedDragging = true
                                         currentOnDragStart?.invoke()
                                     }
                                     heightJob?.cancel()
-                                    val consumed = minOf(room, -available.y)
+                                    val consumed = minOf(highestPx - currentHeightPx, -available.y)
                                     currentHeightPx += consumed
-                                    return Offset(0f, -consumed)
+                                    Offset(0f, -consumed)
                                 }
                             }
-                            return Offset.Zero
-                        }
 
                         override fun onPostScroll(
                             consumed: Offset,
                             available: Offset,
                             source: NestedScrollSource,
-                        ): Offset {
-                            if (available.y > 0f && currentHeightPx > 0f) {
-                                // Never shrink past the dismiss distance
-                                // below the lowest detent in one scroll:
-                                // release decides snap-back vs dismiss.
-                                val dismissDistance =
-                                    minOf(
-                                        lowestPx * config.dismissThresholdFraction,
-                                        with(density) { config.dismissThreshold.toPx() },
-                                    )
-                                val floor =
-                                    (lowestPx - dismissDistance)
-                                        .coerceAtLeast(0f)
-                                val taken =
-                                    minOf(
-                                        (currentHeightPx - floor).coerceAtLeast(0f),
-                                        available.y,
-                                    )
-                                if (taken > 0f) {
-                                    if (!nestedDragging) {
-                                        nestedDragging = true
-                                        currentOnDragStart?.invoke()
+                        ): Offset =
+                            when {
+                                available.y <= 0f -> Offset.Zero
+                                !flexible -> {
+                                    val height = sheetHeightPx.coerceAtLeast(1).toFloat()
+                                    val next = applyLegacyDownDrag(dragPx, available.y, height)
+                                    if (next == dragPx) {
+                                        Offset.Zero
+                                    } else {
+                                        if (!nestedDragging) {
+                                            nestedDragging = true
+                                            currentOnDragStart?.invoke()
+                                        }
+                                        dragPx = next
+                                        scope.launch {
+                                            fraction.snapTo((dragPx / height).coerceIn(0f, 1f))
+                                        }
+                                        Offset(0f, available.y)
                                     }
-                                    heightJob?.cancel()
-                                    currentHeightPx -= taken
-                                    return Offset(0f, taken)
+                                }
+                                currentHeightPx <= 0f -> Offset.Zero
+                                options.dragAnywhereToDismiss -> {
+                                    val nextHeight =
+                                        applyFlexibleDownDrag(currentHeightPx, available.y, lowestPx)
+                                    if (nextHeight == currentHeightPx) {
+                                        Offset.Zero
+                                    } else {
+                                        if (!nestedDragging) {
+                                            nestedDragging = true
+                                            currentOnDragStart?.invoke()
+                                        }
+                                        heightJob?.cancel()
+                                        currentHeightPx = nextHeight
+                                        Offset(0f, available.y)
+                                    }
+                                }
+                                else -> {
+                                    val dismissDistance =
+                                        minOf(
+                                            lowestPx * config.dismissThresholdFraction,
+                                            with(density) { config.dismissThreshold.toPx() },
+                                        )
+                                    val floor = (lowestPx - dismissDistance).coerceAtLeast(0f)
+                                    val taken =
+                                        minOf(
+                                            (currentHeightPx - floor).coerceAtLeast(0f),
+                                            available.y,
+                                        )
+                                    if (taken <= 0f) {
+                                        Offset.Zero
+                                    } else {
+                                        if (!nestedDragging) {
+                                            nestedDragging = true
+                                            currentOnDragStart?.invoke()
+                                        }
+                                        heightJob?.cancel()
+                                        currentHeightPx -= taken
+                                        Offset(0f, taken)
+                                    }
                                 }
                             }
-                            return Offset.Zero
-                        }
 
                         override suspend fun onPreFling(available: Velocity): Velocity {
                             if (nestedDragging) {
                                 nestedDragging = false
                                 currentOnDragEnd?.invoke()
                             }
-                            // Sheet left between detents by the drag: it
-                            // takes the fling and springs to a detent
-                            // instead of the content scrolling away.
+                            if (!flexible) {
+                                return if (dragPx > 0f) {
+                                    releaseLegacyDrag(available.y)
+                                    available
+                                } else {
+                                    Velocity.Zero
+                                }
+                            }
                             val nearest = resolvedPx.minOf { abs(it - currentHeightPx) }
                             return if (nearest > 2f) {
                                 releaseHeightDrag(-available.y)
@@ -831,8 +925,14 @@ internal fun StackBottomSheetImpl(
                                 nestedDragging = false
                                 currentOnDragEnd?.invoke()
                             }
-                            // Leftover fling: content hit its top (collapse/
-                            // dismiss) or its bottom (expand one detent).
+                            if (!flexible) {
+                                return if (available.y > 0f && dragPx > 0f) {
+                                    releaseLegacyDrag(available.y)
+                                    available
+                                } else {
+                                    Velocity.Zero
+                                }
+                            }
                             val useful =
                                 (available.y > 0f && currentHeightPx > 0f) ||
                                     (available.y < 0f && currentHeightPx < highestPx - 2f)
@@ -1027,7 +1127,98 @@ internal fun StackBottomSheetImpl(
                             scaleY = scale
                             transformOrigin = TransformOrigin(TRANSFORM_PIVOT_CENTER_X, 0f)
                         }
-                    },
+                    }.then(
+                        if (options.dragAnywhereToDismiss && interactive && !morphActive) {
+                            Modifier.pointerInput(flexible, options.dragAnywhereToDismiss, density) {
+                                val touchSlop = viewConfiguration.touchSlop
+                                awaitEachGesture {
+                                    val down =
+                                        awaitFirstDown(
+                                            requireUnconsumed = true,
+                                            pass = PointerEventPass.Final,
+                                        )
+                                    val velocityTracker = VelocityTracker()
+                                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+                                    var started = false
+                                    var active = true
+                                    var prevY = down.position.y
+                                    while (active) {
+                                        val event = awaitPointerEvent(PointerEventPass.Final)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        val childConsumed = !started && event.changes.any { it.isConsumed }
+                                        if (change == null || !change.pressed || childConsumed) {
+                                            active = false
+                                        } else {
+                                            val totalDx = change.position.x - down.position.x
+                                            val totalDy = change.position.y - down.position.y
+                                            val verticalSlop =
+                                                abs(totalDy) > touchSlop &&
+                                                    abs(totalDy) > abs(totalDx)
+                                            if (!started && verticalSlop && totalDy > 0f) {
+                                                started = true
+                                                dragging = true
+                                                heightJob?.cancel()
+                                                currentOnDragStart?.invoke()
+                                            }
+                                            if (started) {
+                                                val stepY = change.position.y - prevY
+                                                change.consume()
+                                                if (flexible) {
+                                                    val proposed = currentHeightPx - stepY
+                                                    currentHeightPx =
+                                                        if (stepY > 0f) {
+                                                            applyFlexibleDownDrag(
+                                                                currentHeightPx,
+                                                                stepY,
+                                                                lowestPx,
+                                                            )
+                                                        } else if (proposed > highestPx) {
+                                                            highestPx +
+                                                                (proposed - highestPx) *
+                                                                SHEET_RUBBER_BAND_FACTOR
+                                                        } else {
+                                                            proposed.coerceAtLeast(0f)
+                                                        }
+                                                    velocityTracker.addPosition(
+                                                        change.uptimeMillis,
+                                                        Offset(0f, currentHeightPx),
+                                                    )
+                                                } else {
+                                                    val height =
+                                                        sheetHeightPx.coerceAtLeast(1).toFloat()
+                                                    dragPx =
+                                                        applyLegacyDownDrag(dragPx, stepY, height)
+                                                    scope.launch {
+                                                        fraction.snapTo(
+                                                            (dragPx / height).coerceIn(0f, 1f),
+                                                        )
+                                                    }
+                                                    velocityTracker.addPosition(
+                                                        change.uptimeMillis,
+                                                        Offset(0f, dragPx),
+                                                    )
+                                                }
+                                            }
+                                            prevY = change.position.y
+                                        }
+                                    }
+                                    if (started) {
+                                        dragging = false
+                                        currentOnDragEnd?.invoke()
+                                        val rawV = velocityTracker.calculateVelocity().y
+                                        val safeV = if (rawV.isFinite()) rawV else 0f
+                                        if (flexible) {
+                                            releaseHeightDrag(safeV)
+                                        } else {
+                                            releaseLegacyDrag(safeV)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 // Handle: the only drag/tap target that closes the sheet.
                 Box(
@@ -1165,7 +1356,7 @@ internal fun StackBottomSheetImpl(
                                         // detent; hard stop at zero.
                                         currentHeightPx =
                                             if (proposed > highestPx) {
-                                                highestPx + (proposed - highestPx) * 0.35f
+                                                highestPx + (proposed - highestPx) * SHEET_RUBBER_BAND_FACTOR
                                             } else {
                                                 proposed.coerceAtLeast(0f)
                                             }
@@ -1212,64 +1403,7 @@ internal fun StackBottomSheetImpl(
                                         val rawV = velocityTracker.calculateVelocity().y
                                         releaseHeightDrag(if (rawV.isFinite()) rawV else 0f)
                                     } else {
-                                        val height = sheetHeightPx.coerceAtLeast(1)
-                                        val rawV = velocityTracker.calculateVelocity().y
-                                        val velocityPx = if (rawV.isFinite()) rawV else 0f
-                                        val velocity = velocityPx / height
-                                        if (shouldDismissLegacyDrag(
-                                                dragDistance = dragPx,
-                                                sheetHeight = height.toFloat(),
-                                                velocity = velocityPx,
-                                                thresholdFraction =
-                                                    config.dismissThresholdFraction,
-                                                thresholdDistance =
-                                                    config.dismissThreshold.toPx(),
-                                                flingVelocity =
-                                                    config.flingVelocityThreshold.toPx(),
-                                                minFlingDistance =
-                                                    config.minFlingDismissDistance.toPx(),
-                                            ) &&
-                                            currentCanDismiss()
-                                        ) {
-                                            // Start closing now with the
-                                            // fling; when the parent flips
-                                            // `visible`, the effect
-                                            // re-targets the same spring
-                                            // from the current value and
-                                            // velocity, so motion is
-                                            // continuous either way. A morph
-                                            // sheet reverses into its
-                                            // origin instead.
-                                            releaseVelocity = velocity
-                                            if (currentMorphOrigin == null) {
-                                                scope.launch {
-                                                    fraction.animateTo(
-                                                        1f,
-                                                        closeSpring,
-                                                        initialVelocity = velocity,
-                                                    )
-                                                }
-                                            }
-                                            currentOnDismiss()
-                                        } else {
-                                            scope.launch {
-                                                fraction.animateTo(
-                                                    0f,
-                                                    openSpring,
-                                                    // Fastest return that
-                                                    // cannot overshoot past
-                                                    // the open stop for a
-                                                    // critically damped
-                                                    // spring: v >= -omega * x.
-                                                    initialVelocity =
-                                                        velocity.coerceAtLeast(
-                                                            -sqrt(config.openStiffness) *
-                                                                fraction.value,
-                                                        ),
-                                                )
-                                            }
-                                        }
-                                        dragPx = 0f
+                                        releaseLegacyDrag(velocityTracker.calculateVelocity().y)
                                     }
                                 },
                                 onDragCancel = {
