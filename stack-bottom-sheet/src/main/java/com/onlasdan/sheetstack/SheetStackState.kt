@@ -24,6 +24,9 @@ class SheetEntry internal constructor(
     val animateIn: Boolean,
     /** Per-sheet behaviour: detents, modality, nested scrolling. */
     val options: SheetOptions,
+    /** Optional caller-supplied key for deduplication ([SheetStackState.pushIfAbsent])
+     *  and stack unwinding ([SheetStackState.popToKey]). */
+    val key: Any? = null,
     /** Container-transform origin, or null for a plain slide-up sheet.
      *  Writable so the caller can keep the rect fresh while the sheet
      *  is open (see [SheetMorphOrigin]); update it only while the
@@ -165,6 +168,7 @@ class SheetStackState {
     fun push(
         animateIn: Boolean = true,
         options: SheetOptions = SheetOptions(),
+        key: Any? = null,
         morphOrigin: SheetMorphOrigin? = null,
         confirmDismiss: (() -> Boolean)? = null,
         onDetentChanged: ((index: Int) -> Unit)? = null,
@@ -176,6 +180,7 @@ class SheetStackState {
             id = nextId++,
             animateIn = animateIn,
             options = options,
+            key = key,
             morphOrigin = morphOrigin,
             confirmDismiss = confirmDismiss,
             onDetentChanged = onDetentChanged,
@@ -185,6 +190,37 @@ class SheetStackState {
         )
         mutableEntries.add(entry)
         return entry
+    }
+
+    /**
+     * Pushes a sheet with [key] only when no logically open sheet already
+     * carries that [key] (prevents double-tap duplicate sheets). Returns
+     * the existing open entry if present, otherwise the newly pushed one.
+     */
+    fun pushIfAbsent(
+        key: Any,
+        animateIn: Boolean = true,
+        options: SheetOptions = SheetOptions(),
+        morphOrigin: SheetMorphOrigin? = null,
+        confirmDismiss: (() -> Boolean)? = null,
+        onDetentChanged: ((index: Int) -> Unit)? = null,
+        onDragStart: (() -> Unit)? = null,
+        onDragEnd: (() -> Unit)? = null,
+        content: @Composable ColumnScope.(SheetHeightState) -> Unit,
+    ): SheetEntry {
+        val existing = mutableEntries.lastOrNull { !it.isDismissing && it.key == key }
+        if (existing != null) return existing
+        return push(
+            animateIn = animateIn,
+            options = options,
+            key = key,
+            morphOrigin = morphOrigin,
+            confirmDismiss = confirmDismiss,
+            onDetentChanged = onDetentChanged,
+            onDragStart = onDragStart,
+            onDragEnd = onDragEnd,
+            content = content,
+        )
     }
 
     /**
@@ -261,6 +297,13 @@ class SheetStackState {
             ?: return 0
         return popTo(target, force = force)
     }
+
+    /**
+     * Dismisses open sheets above the topmost open entry matching [key].
+     * Returns the number of sheets dismissed.
+     */
+    fun popToKey(key: Any, force: Boolean = false): Int =
+        popUntil(force = force) { it.key == key }
 
     /**
      * Dismisses [entry] wherever it sits in the stack. Sheets above it

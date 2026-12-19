@@ -291,8 +291,12 @@ internal fun StackBottomSheetImpl(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val hostWidthPx = constraints.maxWidth
         val hostHeightPx = constraints.maxHeight
-        val imePx = WindowInsets.ime.getBottom(density)
-        val navBarPx = WindowInsets.navigationBars.getBottom(density)
+        val imePx = if (config.applyImePadding) WindowInsets.ime.getBottom(density) else 0
+        val navBarPx = if (config.applyNavigationBarsPadding) {
+            WindowInsets.navigationBars.getBottom(density)
+        } else {
+            0
+        }
         // Detent fractions resolve against the height above the keyboard,
         // so a 0.92 detent leaves its gap even with the IME open.
         val availablePx = (hostHeightPx - imePx).coerceAtLeast(0)
@@ -567,6 +571,14 @@ internal fun StackBottomSheetImpl(
         // Scrim openness: legacy offset progress; flexible height up to
         // the lowest detent (full once settled anywhere); morph growth.
         val backProgress = predictiveBackProgress.coerceIn(0f, 1f)
+        val collapsingOnBack = flexible &&
+            displayHeightPx > initialHeightPx + density.density &&
+            backProgress > 0f
+        val visualHeightPx = if (collapsingOnBack) {
+            displayHeightPx + (initialHeightPx - displayHeightPx) * backProgress
+        } else {
+            displayHeightPx
+        }
         val openProgress = when {
             morphOrigin != null -> morphProgress
             flexible -> if (lowestPx > 0f) {
@@ -720,7 +732,7 @@ internal fun StackBottomSheetImpl(
         }
 
         val sheetHeightForRect = if (flexible) {
-            displayHeightPx
+            visualHeightPx
         } else {
             sheetHeightPx.toFloat()
         }
@@ -786,12 +798,12 @@ internal fun StackBottomSheetImpl(
                             .fillMaxWidth()
                             .padding(horizontal = inset)
                             .offset { IntOffset(0, (-peek).roundToPx()) }
-                            .imePadding()
+                            .then(if (config.applyImePadding) Modifier.imePadding() else Modifier)
                             .then(
                                 if (flexible) {
                                     Modifier.height(
                                         with(density) {
-                                            displayHeightPx.coerceAtLeast(0f).toDp()
+                                            visualHeightPx.coerceAtLeast(0f).toDp()
                                         },
                                     )
                                 } else {
@@ -806,7 +818,7 @@ internal fun StackBottomSheetImpl(
                     },
                 )
                 .graphicsLayer {
-                    if (backProgress > 0f) {
+                    if (backProgress > 0f && !collapsingOnBack) {
                         val scale = predictiveBackScale(backProgress)
                         scaleX = scale
                         scaleY = scale
@@ -874,7 +886,13 @@ internal fun StackBottomSheetImpl(
                         Modifier
                     },
                 )
-                .navigationBarsPadding()
+                .then(
+                    if (config.applyNavigationBarsPadding) {
+                        Modifier.navigationBarsPadding()
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = config.horizontalPadding)
                 .padding(bottom = config.bottomPadding),
         ) {

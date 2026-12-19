@@ -133,6 +133,12 @@ data class SheetConfig(
     val closeOnBackPress: Boolean = true,
     /** Move input focus to a sheet when it becomes the top of the stack. */
     val requestFocusOnOpen: Boolean = true,
+    /** Apply [androidx.compose.foundation.layout.imePadding] so sheets rise
+     *  above the software keyboard. */
+    val applyImePadding: Boolean = true,
+    /** Apply [androidx.compose.foundation.layout.navigationBarsPadding] below
+     *  the sheet content. */
+    val applyNavigationBarsPadding: Boolean = true,
     /** Accessibility label for the handle's dismiss action. */
     val handleContentDescription: String = "Dismiss sheet",
     /** Accessibility label for the scrim's dismiss action. */

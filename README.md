@@ -23,7 +23,7 @@ via JitPack once a release is tagged:
 ```kotlin
 repositories { maven("https://jitpack.io") }
 dependencies {
-    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.1.0")
+    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.2.0")
 }
 ```
 
@@ -36,10 +36,10 @@ dependencies {
 
 ```kotlin
 // Material3 apps only, in addition to the core:
-implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.1.0")
+implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.2.0")
 ```
 
-Package: `com.onlasdan.sheetstack` · Version: `0.1.0` · minSdk 34 ·
+Package: `com.onlasdan.sheetstack` · Version: `0.2.0` · minSdk 34 ·
 compileSdk 37
 
 ## Usage
@@ -280,7 +280,8 @@ still needs the Android and Compose plugins available as usual.
 | `SheetStackState.dismiss(entry): Boolean` | Dismiss a specific entry |
 | `SheetStackState.dismissAll(force)` | Dismiss every open sheet |
 | `SheetStackState.forceDismiss(entry)` | Dismiss an entry bypassing `confirmDismiss` |
-| `SheetStackState.popTo(entry, force)` / `popToRoot(force)` / `popUntil(force) { ... }` | Dismiss sheets above a target, root, or predicate match |
+| `SheetStackState.pushIfAbsent(key, ...)` | Push only when no open sheet already has `key` |
+| `SheetStackState.popTo(entry, force)` / `popToRoot(force)` / `popToKey(key, force)` / `popUntil(force) { ... }` | Dismiss sheets above a target, root, key, or predicate match |
 | `SheetStackState.replaceTop(...)` | Dismiss current top and push a replacement sheet |
 | `SheetStackState.depth` / `isEmpty` / `isTopModal` / `topEntry` / `entries` | Observe the stack (dismissing entries excluded from depth) |
 | `SheetEntry.id` / `isDismissing` / `options` | Stable identity; true while the close spring plays |

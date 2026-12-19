@@ -280,4 +280,38 @@ class SheetStackStateTest {
             assertTrue(threw)
         }
     }
+
+    @Test
+    fun pushIfAbsentDeduplicatesOpenKeyAndAllowsRepushAfterDismiss() {
+        val state = SheetStackState()
+        val first = state.pushIfAbsent(key = "filters") {}
+        val duplicate = state.pushIfAbsent(key = "filters") {}
+        assertSame(first, duplicate)
+        assertEquals(1, state.depth)
+        assertTrue(state.dismiss(first))
+        val reopened = state.pushIfAbsent(key = "filters") {}
+        assertTrue(reopened !== first)
+        assertEquals(1, state.depth)
+    }
+
+    @Test
+    fun popToKeyUnwindsStackToMatchingKey() {
+        val state = SheetStackState()
+        val root = state.push(key = "root") {}
+        val step = state.push(key = "step") {}
+        val leaf = state.push(key = "leaf") {}
+        assertEquals(0, state.popToKey("missing"))
+        assertEquals(2, state.popToKey("root"))
+        assertTrue(leaf.isDismissing)
+        assertTrue(step.isDismissing)
+        assertFalse(root.isDismissing)
+        assertSame(root, state.topEntry)
+    }
+
+    @Test
+    fun insetFlagsDefaultToTrue() {
+        val config = SheetConfig()
+        assertTrue(config.applyImePadding)
+        assertTrue(config.applyNavigationBarsPadding)
+    }
 }
