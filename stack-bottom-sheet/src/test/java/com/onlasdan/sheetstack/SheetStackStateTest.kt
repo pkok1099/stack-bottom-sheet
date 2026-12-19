@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import kotlin.coroutines.startCoroutine
 import org.junit.Test
 
 /** Stack bookkeeping only; rendering and motion are covered by snapshots
@@ -313,5 +314,41 @@ class SheetStackStateTest {
         val config = SheetConfig()
         assertTrue(config.applyImePadding)
         assertTrue(config.applyNavigationBarsPadding)
+    }
+
+    @Test
+    fun updateOptionsMutatesLiveOptionsAndClampsRequestIndex() {
+        val state = SheetStackState()
+        val entry = state.push(options = SheetOptions.WrapContent) {}
+        assertFalse(entry.options.isFlexible)
+
+        val expanded = SheetOptions.segmented(0.3f, 0.6f, 0.92f)
+        entry.updateOptions(expanded)
+        assertEquals(expanded, entry.options)
+        assertTrue(entry.options.isFlexible)
+
+        entry.animateToDetent(2)
+        val compact = SheetOptions.segmented(0.4f, 0.8f, initialDetentIndex = 1)
+        entry.updateOptions(compact)
+        assertEquals(1, entry.detentRequestIndex)
+    }
+
+    @Test
+    fun pushForResultReturnsNullOnPop() {
+        val state = SheetStackState()
+        var outcome: String? = "PENDING"
+        val block: suspend () -> Unit = {
+            outcome = state.pushForResult<String> { _, _ -> }
+        }
+        val cont = object : kotlin.coroutines.Continuation<Unit> {
+            override val context = kotlin.coroutines.EmptyCoroutineContext
+            override fun resumeWith(result: Result<Unit>) {
+                result.getOrThrow()
+            }
+        }
+        block.startCoroutine(cont)
+        assertEquals(1, state.depth)
+        assertTrue(state.pop())
+        assertNull(outcome)
     }
 }

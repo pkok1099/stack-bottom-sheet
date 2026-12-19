@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import java.util.Collections
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * One sheet in a [SheetStackState]. [id] is stable for the entry's whole
@@ -23,7 +25,7 @@ class SheetEntry internal constructor(
      *  inspection mode (previews/snapshots render the settled sheet). */
     val animateIn: Boolean,
     /** Per-sheet behaviour: detents, modality, nested scrolling. */
-    val options: SheetOptions,
+    options: SheetOptions,
     /** Optional caller-supplied key for deduplication ([SheetStackState.pushIfAbsent])
      *  and stack unwinding ([SheetStackState.popToKey]). */
     val key: Any? = null,
@@ -58,6 +60,27 @@ class SheetEntry internal constructor(
      * host reports the animation finished, but it no longer counts
      * towards [SheetStackState.depth] and is not interactive.
      */
+    /** Current per-sheet behaviour; update dynamically with [updateOptions]. */
+    var options: SheetOptions by mutableStateOf(options)
+        internal set
+
+    /** Internal single-shot callback used by [SheetStackState.pushForResult]
+     *  to resume with null if the sheet is dismissed without completing. */
+    internal var onResultDismissed: (() -> Unit)? = null
+
+    /**
+     * Updates this sheet's [SheetOptions] dynamically while open (e.g.
+     * expanding from wrap-content to multi-detent after tapping "See all"
+     * or focusing a search bar). Out-of-range detent requests are clamped
+     * into the new options' range automatically.
+     */
+    fun updateOptions(newOptions: SheetOptions) {
+        options = newOptions
+        if (detentRequestIndex !in newOptions.detents.indices) {
+            detentRequestIndex = newOptions.initialDetentIndex
+        }
+    }
+
     var isDismissing: Boolean by mutableStateOf(false)
         internal set
 
@@ -310,11 +333,65 @@ class SheetStackState {
      * stay open. Returns false when the entry is not in this stack, is
      * already dismissing, or [SheetEntry.confirmDismiss] returns false.
      */
+    /**
+     * Pushes a sheet and suspends until the sheet calls `complete(value)`.
+     * Returns `null` if the sheet is dismissed (scrim, handle, back press,
+     * [pop], [dismiss], [dismissAll]) before completing, or if the caller's
+     * coroutine is cancelled (in which case the sheet is also dismissed).
+     */
+    suspend fun <T> pushForResult(
+        animateIn: Boolean = true,
+        options: SheetOptions = SheetOptions(),
+        key: Any? = null,
+        morphOrigin: SheetMorphOrigin? = null,
+        confirmDismiss: (() -> Boolean)? = null,
+        onDetentChanged: ((index: Int) -> Unit)? = null,
+        onDragStart: (() -> Unit)? = null,
+        onDragEnd: (() -> Unit)? = null,
+        content: @Composable ColumnScope.(height: SheetHeightState, complete: (T) -> Unit) -> Unit,
+    ): T? = suspendCancellableCoroutine { cont ->
+        var resolved = false
+        lateinit var entry: SheetEntry
+        val complete: (T) -> Unit = { result ->
+            if (!resolved) {
+                resolved = true
+                forceDismiss(entry)
+                if (cont.isActive) cont.resume(result)
+            }
+        }
+        entry = push(
+            animateIn = animateIn,
+            options = options,
+            key = key,
+            morphOrigin = morphOrigin,
+            confirmDismiss = confirmDismiss,
+            onDetentChanged = onDetentChanged,
+            onDragStart = onDragStart,
+            onDragEnd = onDragEnd,
+        ) { height ->
+            content(height, complete)
+        }
+        entry.onResultDismissed = {
+            if (!resolved) {
+                resolved = true
+                if (cont.isActive) cont.resume(null)
+            }
+        }
+        cont.invokeOnCancellation {
+            if (!resolved) {
+                resolved = true
+                forceDismiss(entry)
+            }
+        }
+    }
+
     fun dismiss(entry: SheetEntry): Boolean {
         if (entry.isDismissing || entry !in mutableEntries) return false
         if (entry.confirmDismiss?.invoke() == false) return false
         entry.isDismissing = true
         entry.predictiveBackProgress = 0f
+        entry.onResultDismissed?.invoke()
+        entry.onResultDismissed = null
         return true
     }
 
@@ -326,6 +403,8 @@ class SheetStackState {
         if (entry.isDismissing || entry !in mutableEntries) return false
         entry.isDismissing = true
         entry.predictiveBackProgress = 0f
+        entry.onResultDismissed?.invoke()
+        entry.onResultDismissed = null
         return true
     }
 

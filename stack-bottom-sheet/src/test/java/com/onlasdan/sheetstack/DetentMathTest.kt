@@ -308,4 +308,53 @@ class DetentMathTest {
         assertEquals(listOf(SheetDetent.Fraction(0.5f), SheetDetent.Fraction(0.92f)), half.detents)
         assertEquals(1, half.initialDetentIndex)
     }
+
+    @Test
+    fun hideImeBeforeDragRule() {
+        assertFalse(
+            shouldHideImeBeforeDrag(
+                hideImeOnDragDown = false,
+                imeVisible = true,
+                alreadyHidThisDrag = false,
+                downwardDragPx = 40f,
+                thresholdPx = 16f,
+            ),
+        )
+        assertFalse(
+            shouldHideImeBeforeDrag(
+                hideImeOnDragDown = true,
+                imeVisible = false,
+                alreadyHidThisDrag = false,
+                downwardDragPx = 40f,
+                thresholdPx = 16f,
+            ),
+        )
+        assertFalse(
+            shouldHideImeBeforeDrag(
+                hideImeOnDragDown = true,
+                imeVisible = true,
+                alreadyHidThisDrag = true,
+                downwardDragPx = 40f,
+                thresholdPx = 16f,
+            ),
+        )
+        assertFalse(
+            shouldHideImeBeforeDrag(
+                hideImeOnDragDown = true,
+                imeVisible = true,
+                alreadyHidThisDrag = false,
+                downwardDragPx = 16f,
+                thresholdPx = 16f,
+            ),
+        )
+        assertTrue(
+            shouldHideImeBeforeDrag(
+                hideImeOnDragDown = true,
+                imeVisible = true,
+                alreadyHidThisDrag = false,
+                downwardDragPx = 24f,
+                thresholdPx = 16f,
+            ),
+        )
+    }
 }

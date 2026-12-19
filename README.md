@@ -23,7 +23,7 @@ via JitPack once a release is tagged:
 ```kotlin
 repositories { maven("https://jitpack.io") }
 dependencies {
-    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.2.0")
+    implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet:v0.3.0")
 }
 ```
 
@@ -36,10 +36,10 @@ dependencies {
 
 ```kotlin
 // Material3 apps only, in addition to the core:
-implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.2.0")
+implementation("com.github.pkok1099.stack-bottom-sheet:stack-bottom-sheet-material3:v0.3.0")
 ```
 
-Package: `com.onlasdan.sheetstack` · Version: `0.2.0` · minSdk 34 ·
+Package: `com.onlasdan.sheetstack` · Version: `0.3.0` · minSdk 34 ·
 compileSdk 37
 
 ## Usage
@@ -281,6 +281,7 @@ still needs the Android and Compose plugins available as usual.
 | `SheetStackState.dismissAll(force)` | Dismiss every open sheet |
 | `SheetStackState.forceDismiss(entry)` | Dismiss an entry bypassing `confirmDismiss` |
 | `SheetStackState.pushIfAbsent(key, ...)` | Push only when no open sheet already has `key` |
+| `suspend fun SheetStackState.pushForResult<T>(...)` | Push a sheet and suspend for a typed result (or `null` on dismiss) |
 | `SheetStackState.popTo(entry, force)` / `popToRoot(force)` / `popToKey(key, force)` / `popUntil(force) { ... }` | Dismiss sheets above a target, root, key, or predicate match |
 | `SheetStackState.replaceTop(...)` | Dismiss current top and push a replacement sheet |
 | `SheetStackState.depth` / `isEmpty` / `isTopModal` / `topEntry` / `entries` | Observe the stack (dismissing entries excluded from depth) |
@@ -288,6 +289,7 @@ still needs the Android and Compose plugins available as usual.
 | `SheetEntry.heightState` / `currentDetentIndex` | Live height / nearest detent |
 | `SheetEntry.animateToDetent(index)` | Spring to a detent programmatically |
 | `SheetEntry.morphOrigin` | Writable morph origin (keep the rect fresh) |
+| `SheetEntry.updateOptions(options)` | Update detents, modality, IME, or nested-scroll options while open |
 | `SheetOptions(detents, initialDetentIndex, modal, nestedScroll)` | Per-sheet behaviour |
 | `SheetOptions.segmented(...)` / `fixed(dp)` / `fullScreen()` / `halfAndFull()` | Common detent presets |
 | `SheetDetent.Fraction` / `Fixed` / `WrapContent` | Detent kinds |

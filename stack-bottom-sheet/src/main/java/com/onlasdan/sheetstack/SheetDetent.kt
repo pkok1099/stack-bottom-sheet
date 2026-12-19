@@ -80,6 +80,13 @@ data class SheetOptions(
      * detent.
      */
     val nestedScroll: Boolean = false,
+    /** Automatically expands a flexible sheet to its highest detent when
+     *  the software keyboard (IME) opens so text inputs are not cramped. */
+    val autoExpandOnIme: Boolean = false,
+    /** When the software keyboard (IME) is visible and the user drags the
+     *  handle downward, hides the keyboard first instead of immediately
+     *  collapsing or dismissing the sheet. */
+    val hideImeOnDragDown: Boolean = false,
 ) {
     init {
         require(detents.isNotEmpty()) { "SheetOptions.detents must not be empty" }
@@ -364,3 +371,16 @@ internal fun predictiveBackTranslationDp(progress: Float): Float =
 /** Scrim alpha multiplier during a predictive-back swipe. */
 internal fun predictiveBackScrimFactor(progress: Float): Float =
     1f - 0.35f * progress.coerceIn(0f, 1f)
+
+/** Pure decision for whether a downward handle drag should dismiss the
+ *  software keyboard first before moving/dismissing the sheet. */
+internal fun shouldHideImeBeforeDrag(
+    hideImeOnDragDown: Boolean,
+    imeVisible: Boolean,
+    alreadyHidThisDrag: Boolean,
+    downwardDragPx: Float,
+    thresholdPx: Float,
+): Boolean = hideImeOnDragDown &&
+    imeVisible &&
+    !alreadyHidThisDrag &&
+    downwardDragPx > thresholdPx

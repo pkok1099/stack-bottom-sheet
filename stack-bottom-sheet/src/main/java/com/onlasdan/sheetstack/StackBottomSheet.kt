@@ -61,7 +61,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -224,6 +226,8 @@ internal fun StackBottomSheetImpl(
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val inspection = LocalInspectionMode.current
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val flexible = options.isFlexible
     val hasWrapDetent = options.detents.any { it is SheetDetent.WrapContent }
 
@@ -250,6 +254,9 @@ internal fun StackBottomSheetImpl(
     var heightJob by remember { mutableStateOf<Job?>(null) }
     var dragging by remember { mutableStateOf(false) }
     var nestedDragging by remember { mutableStateOf(false) }
+    var prevFlexible by remember { mutableStateOf(flexible) }
+    var prevImeVisible by remember { mutableStateOf(false) }
+    var imeHiddenThisDrag by remember { mutableStateOf(false) }
     // Morph: 0 = origin element rect, 1 = sheet rect.
     val morph = remember {
         Animatable(
@@ -314,7 +321,8 @@ internal fun StackBottomSheetImpl(
         } else {
             listOf(sheetHeightPx.toFloat())
         }
-        val initialHeightPx = resolvedPx[options.initialDetentIndex]
+        val safeInitialIndex = options.initialDetentIndex.coerceIn(resolvedPx.indices)
+        val initialHeightPx = resolvedPx[safeInitialIndex]
         val lowestPx = resolvedPx.min()
         val highestPx = resolvedPx.max()
 
@@ -532,9 +540,10 @@ internal fun StackBottomSheetImpl(
         // back-press collapse).
         LaunchedEffect(detentRequestSeq) {
             if (detentRequestSeq > 0 && flexible && visible && heightInitialized) {
-                settledDetentIndex = detentRequestIndex
+                val safeIndex = detentRequestIndex.coerceIn(resolvedPx.indices)
+                settledDetentIndex = safeIndex
                 animateHeight(
-                    resolvedPx[detentRequestIndex],
+                    resolvedPx[safeIndex],
                     heightAnim.velocity,
                     config.openStiffness,
                 )
@@ -542,12 +551,39 @@ internal fun StackBottomSheetImpl(
         }
         // Available height / wrap measurement changed (rotation, IME,
         // content growth): a settled sheet follows its detent.
+        // Dynamic SheetOptions transitions (e.g. wrap-content -> flexible
+        // or detent list resized while open).
+        LaunchedEffect(options) {
+            if (flexible && !prevFlexible && sheetHeightPx > 0) {
+                currentHeightPx = sheetHeightPx.toFloat()
+                heightInitialized = true
+            }
+            prevFlexible = flexible
+            if (settledDetentIndex !in options.detents.indices) {
+                settledDetentIndex = safeInitialIndex
+            }
+        }
+        // Auto-expand to the highest detent when the IME opens.
+        val imeVisible = imePx > 0
+        LaunchedEffect(imeVisible, flexible, options.autoExpandOnIme) {
+            if (options.autoExpandOnIme && flexible && visible && heightInitialized &&
+                imeVisible && !prevImeVisible
+            ) {
+                val highestIndex = resolvedPx.indices.maxByOrNull { resolvedPx[it] } ?: 0
+                if (settledDetentIndex != highestIndex) {
+                    settledDetentIndex = highestIndex
+                    animateHeight(resolvedPx[highestIndex], 0f, config.openStiffness)
+                }
+            }
+            prevImeVisible = imeVisible
+        }
         LaunchedEffect(resolvedPx, morphActive) {
             val isDragging = dragging || (options.nestedScroll && nestedDragging)
             if (flexible && visible && heightInitialized && !isDragging &&
                 heightJob?.isActive != true && !morphActive
             ) {
-                val target = resolvedPx[settledDetentIndex]
+                val safeSettled = settledDetentIndex.coerceIn(resolvedPx.indices)
+                val target = resolvedPx[safeSettled]
                 if (abs(currentHeightPx - target) > 1f) {
                     animateHeight(target, 0f, config.openStiffness)
                 }
@@ -1011,6 +1047,7 @@ internal fun StackBottomSheetImpl(
                             detectVerticalDragGestures(
                                 onDragStart = {
                                     dragging = true
+                                    imeHiddenThisDrag = false
                                     dragPx = 0f
                                     cumulativeDragPx = 0f
                                     dragStartHeightPx = currentHeightPx
@@ -1020,6 +1057,18 @@ internal fun StackBottomSheetImpl(
                                 },
                                 onVerticalDrag = { change, amount ->
                                     change.consume()
+                                    if (shouldHideImeBeforeDrag(
+                                            hideImeOnDragDown = options.hideImeOnDragDown,
+                                            imeVisible = imePx > 0,
+                                            alreadyHidThisDrag = imeHiddenThisDrag,
+                                            downwardDragPx = cumulativeDragPx + amount,
+                                            thresholdPx = 16.dp.toPx(),
+                                        )
+                                    ) {
+                                        imeHiddenThisDrag = true
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus(force = false)
+                                    }
                                     if (flexible) {
                                         cumulativeDragPx += amount
                                         val proposed =
@@ -1036,6 +1085,7 @@ internal fun StackBottomSheetImpl(
                                             Offset(0f, currentHeightPx),
                                         )
                                     } else {
+                                        cumulativeDragPx += amount
                                         dragPx = (dragPx + amount).coerceAtLeast(0f)
                                         velocityTracker.addPosition(
                                             change.uptimeMillis, Offset(0f, dragPx),
@@ -1051,7 +1101,19 @@ internal fun StackBottomSheetImpl(
                                 onDragEnd = {
                                     dragging = false
                                     currentOnDragEnd?.invoke()
-                                    if (flexible) {
+                                    if (imeHiddenThisDrag) {
+                                        imeHiddenThisDrag = false
+                                        if (flexible) {
+                                            val safeSettled = settledDetentIndex
+                                                .coerceIn(resolvedPx.indices)
+                                            animateHeight(
+                                                resolvedPx[safeSettled], 0f, config.openStiffness,
+                                            )
+                                        } else {
+                                            scope.launch { fraction.animateTo(0f, openSpring) }
+                                        }
+                                        dragPx = 0f
+                                    } else if (flexible) {
                                         // Tracker followed the height, so
                                         // its velocity is height velocity.
                                         releaseHeightDrag(
